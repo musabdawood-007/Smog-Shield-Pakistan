@@ -11,12 +11,12 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Resource Include="Assets\SmogShield.ico" />
     <Resource Include="Assets\Images\*.png" />
     <Resource Include="Assets\Images\*.jpg" />
     <Resource Include="Assets\Icons\*.png" />
     <Resource Include="Assets\Icons\*.jpg" />
     <Resource Include="Assets\Icons\Smog_Icons\Icons.xaml" />
-    <Resource Include="Assets\SmogShield.ico" />
   </ItemGroup>
 
   <ItemGroup>

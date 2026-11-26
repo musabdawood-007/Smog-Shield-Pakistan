@@ -7,41 +7,11 @@ namespace SmogShield_Pakistan.Services
 {
     public static class DatabaseHelper
     {
-        // --------------------------------------------------------------
-        // Auto-detect SQL Server instance (works on every team PC).
-        // Order: LocalDB (default VS install) -> SQL Express -> localhost.
-        // The first server that opens is cached for the app's lifetime,
-        // so no one has to edit YOURPCNAME anymore.
-        // --------------------------------------------------------------
-        private static string? _cachedServer;
+        private const string ConnectionString =
+            @"Server=(localdb)\MSSQLLocalDB;Database=SmogShield_Pakistan;Trusted_Connection=True;TrustServerCertificate=True;";
 
-        private static string Server
-        {
-            get
-            {
-                if (_cachedServer is not null) return _cachedServer;
-                foreach (var candidate in new[] { @"(localdb)\MSSQLLocalDB", @".\SQLEXPRESS", @"localhost" })
-                {
-                    try
-                    {
-                        using var probe = new SqlConnection(
-                            $@"Server={candidate};Trusted_Connection=True;TrustServerCertificate=True;Connect Timeout=3;");
-                        probe.Open();
-                        _cachedServer = candidate;
-                        return candidate;
-                    }
-                    catch { /* try next candidate */ }
-                }
-                _cachedServer = @".\SQLEXPRESS"; // original default if nothing responds
-                return _cachedServer;
-            }
-        }
-
-        private static string ConnectionString =>
-            $@"Server={Server};Database=SmogShield_Pakistan;Trusted_Connection=True;TrustServerCertificate=True;";
-
-        private static string MasterConnectionString =>
-            $@"Server={Server};Trusted_Connection=True;TrustServerCertificate=True;";
+        private const string MasterConnectionString =
+            @"Server=(localdb)\MSSQLLocalDB;Trusted_Connection=True;TrustServerCertificate=True;";
 
         public static void Initialize()
         {
@@ -90,12 +60,12 @@ namespace SmogShield_Pakistan.Services
                             ObservedAt DATETIME NOT NULL);";
                 cmd.ExecuteNonQuery();
 
-                EnsureProcedures(conn);
+                EnsureVisitorProcedures(conn);
             }
             catch { }
         }
 
-        private static void EnsureProcedures(SqlConnection conn)
+        private static void EnsureVisitorProcedures(SqlConnection conn)
         {
             string[] procs =
             {
@@ -136,27 +106,6 @@ namespace SmogShield_Pakistan.Services
                 BEGIN
                     SET NOCOUNT ON;
                     DELETE FROM dbo.VisitorLogs WHERE Id = @Id;
-                END",
-                @"CREATE OR ALTER PROCEDURE dbo.sp_GetLatestReadings
-                    @Limit INT = 50
-                AS
-                BEGIN
-                    SET NOCOUNT ON;
-                    SELECT TOP (@Limit) Id, Code, City, Station, Pm25, Pm10, Aqi, Source, ObservedAt
-                    FROM dbo.AirReadings
-                    ORDER BY ObservedAt DESC;
-                END",
-                @"CREATE OR ALTER PROCEDURE dbo.sp_GetCityAverages
-                AS
-                BEGIN
-                    SET NOCOUNT ON;
-                    SELECT City,
-                           AVG(Pm25) AS AvgPm25,
-                           AVG(Pm10) AS AvgPm10,
-                           COUNT(*)  AS StationCount
-                    FROM dbo.AirReadings
-                    GROUP BY City
-                    ORDER BY AVG(Pm25) DESC;
                 END"
             };
 

@@ -15,7 +15,7 @@ namespace SmogShield_Pakistan.Services
     {
         private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(20) };
 
-        private const string ApiKey = "PASTE-YOUR-OPENAQ-API-HERE";
+        private const string ApiKey = "43d3ab0cfa5f8a0648eef35085302392f9331b23764246632e3838d2ae33550c";
         public const string SourceAttribution = "Data source: OpenAQ (openaq.org)";
 
         private const int PakistanCountryId = 109;

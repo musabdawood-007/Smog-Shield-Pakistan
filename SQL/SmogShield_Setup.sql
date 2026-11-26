@@ -1,9 +1,7 @@
 -- ============================================================
 -- SmogShield Pakistan - Database Setup & Stored Procedures
 -- Run this file once in SSMS (SQL Server Management Studio)
--- Works on both: (localdb)\MSSQLLocalDB  OR  .\SQLEXPRESS
--- (The app auto-detects the server, so this script is optional -
---  DatabaseHelper.Initialize() creates everything automatically.)
+-- Database: SmogShield_Pakistan on (localdb)\MSSQLLocalDB
 -- ============================================================
 
 IF DB_ID('SmogShield_Pakistan') IS NULL
@@ -13,7 +11,9 @@ GO
 USE SmogShield_Pakistan;
 GO
 
+-- ============================================================
 -- TABLES
+-- ============================================================
 
 IF OBJECT_ID('dbo.VisitorLogs') IS NULL
 BEGIN
@@ -53,7 +53,9 @@ BEGIN
 END
 GO
 
+-- ============================================================
 -- STORED PROCEDURES - VisitorLogs
+-- ============================================================
 
 CREATE OR ALTER PROCEDURE dbo.sp_InsertVisitor
     @Name    NVARCHAR(100),
@@ -105,7 +107,9 @@ BEGIN
 END
 GO
 
+-- ============================================================
 -- STORED PROCEDURES - AirReadings
+-- ============================================================
 
 CREATE OR ALTER PROCEDURE dbo.sp_InsertReading
     @Code       NVARCHAR(20),

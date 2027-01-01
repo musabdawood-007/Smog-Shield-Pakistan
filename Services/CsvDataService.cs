@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using SmogShield_Pakistan.DSA.Queue;
 using SmogShield_Pakistan.Models;
 
 namespace SmogShield_Pakistan.Services
@@ -20,6 +21,7 @@ namespace SmogShield_Pakistan.Services
                 if (!File.Exists(CsvPath)) return result;
 
                 var lines = File.ReadAllLines(CsvPath);
+                var parsed = new FifoQueue<Reading>();
                 for (int i = 1; i < lines.Length; i++)
                 {
                     var parts = SplitCsvLine(lines[i]);
@@ -30,7 +32,7 @@ namespace SmogShield_Pakistan.Services
                     if (!double.TryParse(parts[6], out double aqi)) continue;
                     if (!DateTime.TryParse(parts[8], out DateTime observed)) observed = DateTime.Now;
 
-                    result.Add(new Reading
+                    parsed.Enqueue(new Reading
                     {
                         Code = parts[0],
                         City = parts[1],
@@ -43,9 +45,16 @@ namespace SmogShield_Pakistan.Services
                         ObservedAt = observed
                     });
                 }
+
+                while (parsed.Count > 0)
+                {
+                    Reading? row = parsed.Dequeue();
+                    if (row is not null) result.Add(row);
+                }
             }
-            catch
+            catch (Exception ex)
             {
+                AppLog.Warn($"CSV: sample dataset {CsvPath} could not be loaded", ex);
             }
             return result;
         }
@@ -64,8 +73,9 @@ namespace SmogShield_Pakistan.Services
                 }
                 File.WriteAllText(filePath, sb.ToString(), Encoding.UTF8);
             }
-            catch
+            catch (Exception ex)
             {
+                AppLog.Warn($"CSV: readings could not be exported to {filePath}", ex);
             }
         }
 
@@ -82,8 +92,9 @@ namespace SmogShield_Pakistan.Services
                 }
                 File.WriteAllText(filePath, sb.ToString(), Encoding.UTF8);
             }
-            catch
+            catch (Exception ex)
             {
+                AppLog.Warn($"CSV: visitors could not be exported to {filePath}", ex);
             }
         }
 

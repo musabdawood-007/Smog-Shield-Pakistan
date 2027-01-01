@@ -1,11 +1,13 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using SmogShield_Pakistan.DSA.Sorting;
 using SmogShield_Pakistan.Services;
 
 namespace SmogShield_Pakistan.Views
@@ -21,47 +23,15 @@ namespace SmogShield_Pakistan.Views
             public double Pm25;
             public int Aqi;
             public string AqiLabel = "";
+            public DateTime ObservedAt;
             public double[] Trend = Array.Empty<double>();
+            public DateTime[] Times = Array.Empty<DateTime>();
         }
 
-        private static readonly CompareCity[] Cities = BuildCities();
-
-        private static CompareCity[] BuildCities()
-        {
-            var samples = OpenAqService.SampleData()
-                .GroupBy(r => r.City, StringComparer.OrdinalIgnoreCase)
-                .ToDictionary(g => g.Key, g => g.First().Pm25, StringComparer.OrdinalIgnoreCase);
-
-            return OpenAqService.Catalog.Select(c =>
-            {
-                double pm25 = samples.TryGetValue(c.City, out double s) ? s : 35 + c.City.Sum(ch => ch) % 80;
-                int aqi = (int)OpenAqService.Pm25ToAqi(pm25);
-                return new CompareCity
-                {
-                    Key = c.City.ToLowerInvariant(),
-                    Name = c.City,
-                    Region = c.Province,
-                    Pm25 = pm25,
-                    Aqi = aqi,
-                    AqiLabel = AqiLabelFor(aqi),
-                    Trend = SynthTrend(pm25, c.City)
-                };
-            }).ToArray();
-        }
-
-        private static double[] SynthTrend(double pm25, string key)
-        {
-            int phase = key.Sum(ch => ch) % 24;
-            var trend = new double[24];
-            for (int i = 0; i < 24; i++)
-                trend[i] = Math.Round(pm25 * (0.78 + 0.30 * Math.Sin((i + phase) / 24.0 * Math.PI * 2)), 1);
-            return trend;
-        }
-
-        private CompareCity _cityA = Cities[0];
-        private CompareCity _cityB = Cities[1];
+        private readonly List<CompareCity> _cityList = new();
+        private CompareCity? _cityA;
+        private CompareCity? _cityB;
         private bool _loading;
-        private int _graphVersion;
 
         public CompareView()
         {
@@ -157,6 +127,90 @@ namespace SmogShield_Pakistan.Views
             Mw?.ShowSettings();
         }
 
+        private void WorkspaceTitle_Click(object sender, MouseButtonEventArgs e)
+        {
+            var popup = new Popup();
+            popup.PlacementTarget = WorkspaceTitle;
+            popup.Width = 200;
+            popup.IsOpen = true;
+
+            var panel = new StackPanel();
+
+            Border AddItem(string title, Action action)
+            {
+                var item = new Border
+                {
+                    Background = Brushes.Transparent,
+                    CornerRadius = new CornerRadius(6),
+                    Padding = new Thickness(10, 7, 10, 7),
+                    Cursor = Cursors.Hand,
+                    Margin = new Thickness(0, 0, 0, 4)
+                };
+                item.MouseLeftButtonDown += (_, _) => { popup.IsOpen = false; action(); };
+                var sp = new StackPanel { Orientation = Orientation.Horizontal };
+                sp.Children.Add(new TextBlock { Text = title, FontSize = 12, Foreground = (Brush)FindResource("MainText") });
+                item.Child = sp;
+                panel.Children.Add(item);
+                return item;
+            }
+
+            AddItem("Dashboard", () => { if (Window.GetWindow(this) is MainWindow mw) mw.ShowDashboard(); });
+            AddItem("Ranking", () => { if (Window.GetWindow(this) is MainWindow mw) mw.ShowRanking(); });
+            AddItem("Search", () => { if (Window.GetWindow(this) is MainWindow mw) mw.ShowSearch(); });
+            AddItem("Compare", () => { if (Window.GetWindow(this) is MainWindow mw) mw.ShowCompare(); });
+            AddItem("Settings", () => { if (Window.GetWindow(this) is MainWindow mw) mw.ShowSettings(); });
+
+            var content = new Border
+            {
+                Background = Brushes.White,
+                BorderBrush = (Brush)FindResource("BorderGray"),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(6),
+                Child = panel
+            };
+            popup.Child = content;
+        }
+
+        private void UserDetails_Click(object sender, MouseButtonEventArgs e)
+        {
+            var popup = new Popup();
+            popup.PlacementTarget = UserDetailsBox;
+            popup.Width = 220;
+            popup.IsOpen = true;
+
+            var panel = new StackPanel();
+            panel.Children.Add(new TextBlock { Text = "Name", FontSize = 10, Foreground = (Brush)FindResource("LightGrayText") });
+            panel.Children.Add(new TextBlock { Text = AppSettings.VisitorName, FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = (Brush)FindResource("MainText") });
+            panel.Children.Add(new TextBlock { Text = "Email", FontSize = 10, Foreground = (Brush)FindResource("LightGrayText") });
+            panel.Children.Add(new TextBlock { Text = AppSettings.VisitorEmail, FontSize = 12, Foreground = (Brush)FindResource("MainText") });
+            panel.Children.Add(new TextBlock { Text = "Purpose", FontSize = 10, Foreground = (Brush)FindResource("LightGrayText") });
+            panel.Children.Add(new TextBlock { Text = AppSettings.VisitorPurpose, FontSize = 12, Foreground = (Brush)FindResource("MainText") });
+
+            var closeBorder = new Border
+            {
+                Width = 22,
+                Height = 22,
+                Cursor = Cursors.Hand,
+                Background = Brushes.Transparent,
+                Margin = new Thickness(0, 8, 0, 0)
+            };
+            closeBorder.MouseLeftButtonDown += (_, _) => popup.IsOpen = false;
+            closeBorder.Child = new TextBlock { Text = "✕", FontSize = 11, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            panel.Children.Add(closeBorder);
+
+            var content = new Border
+            {
+                Background = Brushes.White,
+                BorderBrush = (Brush)FindResource("BorderGray"),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(12, 10, 12, 10),
+                Child = panel
+            };
+            popup.Child = content;
+        }
+
         private void BtnEndSession_Click(object sender, MouseButtonEventArgs e)
         {
             Mw?.ShowLanding();
@@ -178,19 +232,28 @@ namespace SmogShield_Pakistan.Views
                 {
                     UpdateSourceBadge();
 
-                    var readings = await Services.OpenAqService.GetReadingsAsync();
+                    var readings = await Services.HawanamaService.GetReadingsAsync();
                     ApplyReadings(readings);
                     UpdateSourceBadge();
-                    DataNoticeText.Text = OpenAqService.SourceKind == OpenAqService.DataSourceKind.Live
-                        ? $"Live OpenAQ data · Last sync {OpenAqService.LastFetchTime.ToLocalTime():HH:mm} PKT · Source: OpenAQ (openaq.org)"
-                        : "OpenAQ offline · Showing " + OpenAqService.SourceLabel.Trim().ToLowerInvariant();
+                    DataNoticeText.Text = HawanamaService.SourceKind == HawanamaService.DataSourceKind.Live
+                        ? $"Live Hawanama data · {_cityList.Count} cities with fresh stations · Last sync {HawanamaService.LastFetchPktText} · {HawanamaService.SourceAttribution}"
+                        : "Hawanama offline · " + HawanamaService.SourceLabel.Trim().ToLowerInvariant();
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    Services.AppLog.Warn("Compare: readings could not be loaded", ex);
+                    DataNoticeText.Text = "Could not load city comparison · see " + Services.AppLog.LogFile;
+                }
 
-                await RefreshTrendAsync(_cityA);
-                await RefreshTrendAsync(_cityB);
+                if (_cityA is null || _cityB is null)
+                {
+                    DataNoticeText.Text = "Not enough fresh, measured stations to compare two cities right now.";
+                    return;
+                }
+
+                await RefreshTrendAsync(_cityA!);
+                await RefreshTrendAsync(_cityB!);
                 RefreshCompare();
-                await RefreshStationGraphAsync();
             }
             finally
             {
@@ -200,54 +263,67 @@ namespace SmogShield_Pakistan.Views
 
         private void UpdateSourceBadge()
         {
-            SourceBadgeText.Text = OpenAqService.IsSyncing ? "  SYNCING LIVE DATA…" : OpenAqService.SourceLabel;
-            SourceBadgeText.Foreground = OpenAqService.SourceKind == OpenAqService.DataSourceKind.Live
+            SourceBadgeText.Text = HawanamaService.IsSyncing ? "  SYNCING LIVE DATA…" : HawanamaService.SourceLabel;
+            SourceBadgeText.Foreground = HawanamaService.SourceKind == HawanamaService.DataSourceKind.Live
                 ? new SolidColorBrush(Color.FromRgb(0x16, 0x74, 0x3F))
                 : new SolidColorBrush(Color.FromRgb(0xB4, 0x53, 0x09));
         }
 
         private void ApplyReadings(List<SmogShield_Pakistan.Models.Reading> readings)
         {
-            if (readings.Count == 0) return;
+            // Same shared aggregation as Landing/Dashboard/Ranking: mean PM2.5 of a city's
+            // fresh stations, rounded to 1 dp, with US AQI derived from that same rounded mean.
+            var summaries = CitySummaryBuilder.Build(readings)
+                .Where(s => s.HasFreshData)
+                .ToList();
+            SelectionSort.Sort(summaries, x => x.Pm25, descending: true);
 
-            var byCity = readings
-                .GroupBy(r => r.City, StringComparer.OrdinalIgnoreCase)
-                .ToDictionary(g => g.Key, g => g.Average(r => r.Pm25), StringComparer.OrdinalIgnoreCase);
-
-            foreach (var c in Cities)
+            _cityList.Clear();
+            foreach (var s in summaries)
             {
-                if (byCity.TryGetValue(c.Name, out double pm25))
+                _cityList.Add(new CompareCity
                 {
-                    c.Pm25 = Math.Round(pm25, 1);
-                    c.Aqi = (int)Services.OpenAqService.Pm25ToAqi(pm25);
-                    c.AqiLabel = AqiLabelFor(c.Aqi);
-                    c.Trend = SynthTrend(c.Pm25, c.Name);
-                }
+                    Key = s.City.ToLowerInvariant(),
+                    Name = s.City,
+                    Region = HawanamaService.ProvinceOf(s.City),
+                    Pm25 = s.Pm25,
+                    Aqi = s.Aqi,
+                    AqiLabel = HawanamaService.AqiCategory(s.Aqi),
+                    ObservedAt = s.NewestObservedAt ?? default,
+                    Trend = Array.Empty<double>(),
+                    Times = Array.Empty<DateTime>()
+                });
             }
 
-            _cityA = Cities.FirstOrDefault(c => string.Equals(c.Name, _cityA.Name, StringComparison.OrdinalIgnoreCase)) ?? Cities[0];
-            _cityB = Cities.FirstOrDefault(c => string.Equals(c.Name, _cityB.Name, StringComparison.OrdinalIgnoreCase)) ?? Cities[1];
-        }
+            if (_cityList.Count == 0)
+            {
+                _cityA = null;
+                _cityB = null;
+                return;
+            }
 
-        private static string AqiLabelFor(int aqi) => aqi switch
-        {
-            <= 50 => "Good",
-            <= 100 => "Moderate",
-            <= 150 => "Unhealthy (sensitive)",
-            <= 200 => "Unhealthy",
-            <= 300 => "Very unhealthy",
-            _ => "Hazardous"
-        };
+            _cityA = _cityList[0];
+            _cityB = _cityList.FirstOrDefault(c => !ReferenceEquals(c, _cityA))
+                    ?? _cityList[0];
+
+            BuildCityPopup(CityAPanel, CityAItem_Click, SearchText);
+            BuildCityPopup(CityBPanel, CityBItem_Click, SearchText);
+            UpdateSearchCount();
+        }
 
         public void RefreshCompare()
         {
-            var date = DateTime.Now.ToString("MMMM d, yyyy");
+            if (_cityA is null || _cityB is null) return;
+            var cityA = _cityA;
+            var cityB = _cityB;
+
+            var date = DateTime.UtcNow.AddHours(5).ToString("MMMM d, yyyy") + " PKT";
             TxtPillDate.Text = date;
 
             bool ug = AppSettings.Unit == DisplayUnit.UgM3;
             TxtPillPm.Text = ug ? "PM2.5 · µg/m³" : "US AQI · index";
             CityAHeader.Text = ug ? "CURRENT PM2.5 · CITY AVERAGE" : "CURRENT US AQI · CITY AVERAGE";
-            CityBHeader.Text = CityAHeader.Text;
+            CityBHeader.Text = ug ? "CURRENT PM2.5 · CITY B AVERAGE" : "CURRENT US AQI · CITY B AVERAGE";
             CityAUnit.Text = ug ? "  µg/m³" : "  US AQI";
             CityBUnit.Text = CityAUnit.Text;
             TrendAHeader.Text = ug ? "24-hour PM2.5 trend" : "24-hour US AQI trend";
@@ -255,45 +331,59 @@ namespace SmogShield_Pakistan.Views
             TrendAUnit.Text = ug ? "Same scale · µg/m³" : "Same scale · US AQI";
             TrendBUnit.Text = TrendAUnit.Text;
 
-            LoadCityCard(_cityA, TxtCityA, TxtCityAPm, TxtCityAAqi);
-            LoadCityCard(_cityB, TxtCityB, TxtCityBPm, TxtCityBAqi);
+            LoadCityCard(cityA, TxtCityA, TxtCityAPm, TxtCityAAqi);
+            LoadCityCard(cityB, TxtCityB, TxtCityBPm, TxtCityBAqi);
 
-            var seriesA = UnitSeries(_cityA.Trend);
-            var seriesB = UnitSeries(_cityB.Trend);
+            var seriesA = UnitSeries(cityA.Trend);
+            var seriesB = UnitSeries(cityB.Trend);
             double scaleMax = Math.Max(50, Math.Ceiling(Math.Max(SeriesMax(seriesA), SeriesMax(seriesB)) * 1.15 / 10) * 10);
             DrawTrend(TrendA, seriesA, scaleMax);
             DrawTrend(TrendB, seriesB, scaleMax);
-            SetTimeLabels(TrendATimeGrid);
-            SetTimeLabels(TrendBTimeGrid);
+            SetTimeLabels(TrendATimeGrid, cityA.Times);
+            SetTimeLabels(TrendBTimeGrid, cityB.Times);
             UpdateDifference();
+            UpdateGraphCard();
         }
 
         private static double SeriesMax(double[] values) => values.Length == 0 ? 0 : values.Max();
 
-        private static void SetTimeLabels(Grid grid)
+        private static void SetTimeLabels(Grid grid, DateTime[] times)
         {
-            var now = DateTime.Now;
-            string[] labels =
+            string[] labels;
+            if (times is { Length: >= 2 })
             {
-                now.AddHours(-24).ToString("HH:mm"),
-                now.AddHours(-18).ToString("HH:mm"),
-                now.AddHours(-12).ToString("HH:mm"),
-                now.AddHours(-6).ToString("HH:mm"),
-                now.ToString("HH:mm")
-            };
+                int last = times.Length - 1;
+                labels = Enumerable.Range(0, 5)
+                    .Select(i =>
+                    {
+                        int index = (int)Math.Round((double)i * last / 4.0);
+                        return HawanamaService.ToPkt(times[index]).ToString("HH:mm");
+                    })
+                    .ToArray();
+            }
+            else
+            {
+                labels = new[] { "", "", "", "", "" };
+            }
+
             for (int i = 0; i < grid.Children.Count && i < labels.Length; i++)
                 if (grid.Children[i] is TextBlock tb) tb.Text = labels[i];
         }
 
         private async System.Threading.Tasks.Task RefreshTrendAsync(CompareCity city)
         {
-            var hourly = await OpenAqService.GetHourlyTrendAsync(city.Name);
+            if (string.IsNullOrWhiteSpace(city.Name)) return;
+
+            var hourly = await HawanamaService.GetHourlyTrendAsync(city.Name);
             if (hourly is { Length: >= 2 }) city.Trend = hourly;
+
+            var times = await HawanamaService.GetHourlyTrendTimesAsync(city.Name);
+            if (times is { Length: >= 2 }) city.Times = times;
         }
 
         private static double[] UnitSeries(double[] pm25) =>
             AppSettings.Unit == DisplayUnit.Aqi
-                ? pm25.Select(v => Services.OpenAqService.Pm25ToAqi(v)).ToArray()
+                ? pm25.Select(v => Services.HawanamaService.Pm25ToAqi(v)).ToArray()
                 : pm25;
 
         private void LoadCityCard(CompareCity c, TextBlock label, TextBlock big, TextBlock sub)
@@ -301,14 +391,20 @@ namespace SmogShield_Pakistan.Views
             label.Text = $"{c.Name} · {c.Region}";
             bool ug = AppSettings.Unit == DisplayUnit.UgM3;
             big.Text = ug ? c.Pm25.ToString("0.0") : c.Aqi.ToString();
-            sub.Text = c.AqiLabel;
+            sub.Text = $"{c.AqiLabel} · {HawanamaService.ToPkt(c.ObservedAt):HH:mm} PKT";
         }
 
         private void UpdateDifference()
         {
+            if (_cityA is null || _cityB is null) return;
+            var cityA = _cityA;
+            var cityB = _cityB;
+
             bool aqi = AppSettings.Unit == DisplayUnit.Aqi;
-            double a = aqi ? Services.OpenAqService.Pm25ToAqi(_cityA.Pm25) : _cityA.Pm25;
-            double b = aqi ? Services.OpenAqService.Pm25ToAqi(_cityB.Pm25) : _cityB.Pm25;
+            // Use the stored AQI (computed once from the rounded city mean) so the difference
+            // panel can never disagree with the city cards above it.
+            double a = aqi ? cityA.Aqi : cityA.Pm25;
+            double b = aqi ? cityB.Aqi : cityB.Pm25;
             string unit = aqi ? "AQI" : AppSettings.ShortUnit;
             string metric = aqi ? "US AQI" : "PM2.5 concentration";
 
@@ -322,55 +418,377 @@ namespace SmogShield_Pakistan.Views
 
             string aq = pct >= 0 ? "higher" : "lower";
             TxtInsight.Text =
-                $"{_cityA.Name}'s {metric} is {Math.Abs(pct):0.0}% {aq} than {_cityB.Name}'s. " +
-                $"{_cityB.Name} is the comparison baseline.";
+                $"{cityA.Name}'s {metric} is {Math.Abs(pct):0.0}% {aq} than {cityB.Name}'s. " +
+                $"{cityB.Name} is the comparison baseline.";
+        }
+
+        // ------------------------------------------------------------------
+        // Graph card: highway map of cities. Route = BFS shortest path (fewest hops),
+        // then the BFS / DFS visiting order from City A. All of it comes from CityGraph -> Graph<T>.
+        // ------------------------------------------------------------------
+
+        // Schematic positions (px on a 860x450 canvas) - roughly geographic, nudged apart so labels never collide.
+        // Label side: R / L / T / B.
+        private static readonly Dictionary<string, (double X, double Y, char Label)> MapPos =
+            new(StringComparer.OrdinalIgnoreCase)
+            {
+                // North: KPK, Islamabad capital area, Azad Kashmir, GB
+                ["Gilgit"]        = (671, 10, 'R'),
+                ["Skardu"]        = (771, 22, 'R'),
+                ["Muzaffarabad"]  = (648, 32, 'R'),
+                ["Abbottabad"]    = (566, 30, 'L'),
+                ["Murree"]        = (620, 44, 'R'),
+                ["Peshawar"]      = (448, 54, 'L'),
+                ["Islamabad"]     = (579, 60, 'R'),
+                ["Rawalpindi"]    = (552, 99, 'L'),
+
+                // North-east Punjab (G.T. road)
+                ["Chakwal"]       = (516, 96, 'T'),
+                ["Jhelum"]        = (599, 97, 'B'),
+                ["Gujrat"]        = (666, 86, 'L'),
+                ["Sialkot"]       = (683, 106, 'T'),
+                ["Zafarwal"]      = (764, 97, 'R'),
+                ["Narowal"]       = (738, 143, 'R'),
+                ["Gujranwala"]    = (660, 129, 'L'),
+                ["Hafizabad"]     = (595, 140, 'T'),
+                ["Sargodha"]      = (537, 129, 'L'),
+                ["Mianwali"]      = (487, 142, 'B'),
+                ["Bhakkar"]       = (408, 148, 'L'),
+
+                // Central Punjab
+                ["Lahore"]        = (672, 159, 'B'),
+                ["Sheikhupura"]   = (620, 150, 'B'),
+                ["Faisalabad"]    = (570, 166, 'B'),
+                ["Jhang Sadr"]   = (516, 172, 'B'),
+                ["Khanewal"]      = (472, 201, 'B'),
+                ["Kasur"]         = (676, 190, 'R'),
+                ["Okara"]         = (601, 180, 'T'),
+                ["Sahiwal"]       = (566, 205, 'B'),
+                ["Pakpattan"]     = (620, 218, 'R'),
+
+                // South Punjab
+                ["Multan"]        = (439, 210, 'T'),
+                ["Muzaffargarh"]  = (410, 232, 'B'),
+                ["Dera Ghazi Khan"] = (373, 210, 'B'),
+                ["Bahawalpur"]    = (456, 245, 'R'),
+                ["Rahim Yar Khan"] = (348, 273, 'R'),
+
+                // Balochistan
+                ["Quetta"]        = (75, 208, 'T'),
+                ["Khuzdar"]       = (46, 300, 'R'),
+                ["Gwadar"]        = (34, 372, 'B'),
+
+                // Sindh
+                ["Sukkur"]        = (227, 302, 'T'),
+                ["Larkana"]       = (176, 308, 'L'),
+                ["Nawabshah"]     = (192, 359, 'R'),
+                ["Hyderabad"]     = (188, 388, 'R'),
+                ["Karachi"]       = (78, 413, 'R'),
+
+                // Live-data cities (same list the Compare dropdown offers)
+                ["Baffa"]             = (535, 48, 'L'),
+                ["Kharian"]           = (648, 116, 'R'),
+                ["Kotli Loharan"]     = (700, 128, 'R'),
+                ["Ladhewala Waraich"] = (636, 150, 'L'),
+                ["Raiwind"]           = (700, 168, 'R'),
+                ["Arifwala"]          = (628, 196, 'R'),
+                ["Kot Addu"]          = (399, 193, 'T'),
+                ["Lodhran"]           = (474, 234, 'L'),
+                ["Rojhan"]            = (313, 264, 'L'),
+                ["Khairpur Mir's"]    = (255, 282, 'R'),
+                ["Malir Cantonment"]  = (110, 395, 'T'),
+            };
+
+        private static readonly Brush MapEdge = new SolidColorBrush(Color.FromRgb(0xD1, 0xD5, 0xDB));
+        private static readonly Brush MapRoute = new SolidColorBrush(Color.FromRgb(0x16, 0xA3, 0x4A));
+        private static readonly Brush MapNode = new SolidColorBrush(Color.FromRgb(0x9C, 0xA3, 0xAF));
+        private static readonly Brush MapRouteNode = new SolidColorBrush(Color.FromRgb(0x4A, 0xDE, 0x80));
+        private static readonly Brush MapNodeA = new SolidColorBrush(Color.FromRgb(0x16, 0x65, 0x34));
+        private static readonly Brush MapNodeB = new SolidColorBrush(Color.FromRgb(0xB4, 0x53, 0x09));
+        private static readonly Brush MapLabel = new SolidColorBrush(Color.FromRgb(0x4B, 0x55, 0x63));
+
+        private static bool SameCity(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+
+        private void UpdateGraphCard()
+        {
+            if (GraphMap is null || _cityA is null || _cityB is null) return;
+
+            string a = _cityA.Name;
+            string b = _cityB.Name;
+            var route = new List<string>(CityGraph.Route(a, b));
+
+            DrawGraphMap(a, b, route);
+
+            // 1) Shortest route (BFS)
+            if (!CityGraph.Knows(a) || !CityGraph.Knows(b))
+            {
+                string missing = !CityGraph.Knows(a) ? a : b;
+                TxtRoute.Text = $"{missing} is not on the highway map yet.";
+            }
+            else if (SameCity(a, b))
+            {
+                TxtRoute.Text = $"{a} — City A and City B are the same city (0 hops).";
+            }
+            else if (route.Count == 0)
+            {
+                TxtRoute.Text = $"No road route between {a} and {b} on this map.";
+            }
+            else
+            {
+                int hops = route.Count - 1;
+                TxtRoute.Text = string.Join("  →  ", route) + $"   ·   {hops} {(hops == 1 ? "hop" : "hops")}";
+            }
+
+            // 2) BFS / DFS order from City A
+            TxtBfsTitle.Text = $"BFS ORDER FROM {a.ToUpperInvariant()} (HOPS)";
+            TxtDfsTitle.Text = $"DFS ORDER FROM {a.ToUpperInvariant()}";
+
+            if (CityGraph.Knows(a))
+            {
+                var bfs = CityGraph.BreadthFirst(a);
+                var dfs = CityGraph.DepthFirst(a);
+                const int show = 8;
+
+                var bfsParts = new List<string>();
+                for (int i = 0; i < bfs.Count && i < show; i++)
+                    bfsParts.Add($"{bfs[i].City} ({bfs[i].Hops})");
+                TxtBfs.Text = string.Join("  ›  ", bfsParts) + (bfs.Count > show ? $"  › … +{bfs.Count - show} more" : "");
+
+                var dfsParts = new List<string>();
+                for (int i = 0; i < dfs.Count && i < show; i++)
+                    dfsParts.Add(dfs[i]);
+                TxtDfs.Text = string.Join("  ›  ", dfsParts) + (dfs.Count > show ? $"  › … +{dfs.Count - show} more" : "");
+            }
+            else
+            {
+                TxtBfs.Text = "—";
+                TxtDfs.Text = "—";
+            }
+
+            TxtGraphSub.Text = "Highway links between cities (undirected, unweighted). Pick City A and City B above to see the fewest-hops route. Approximate adjacency, not exact distances.";
+            TxtGraphFooter.Text =
+                $"Graph · adjacency list stored in our HashTable · {CityGraph.VertexCount} cities (V), {CityGraph.EdgeCount} roads (E) · " +
+                "BFS uses our FifoQueue, DFS uses our ArrayStack · BFS / DFS / ShortestPath O(V + E)";
+        }
+
+        // ------------------------------------------------------------------
+        // Map zoom. +/- buttons scale the canvas with a RenderTransform around its
+        // centre (430, 225). RenderTransform (not LayoutTransform) keeps the Viewbox
+        // fitting the map exactly, so only the drawing zooms. The factor is clamped
+        // to [MapZoomMin, MapZoomMax] so the graph always stays in range.
+        // ------------------------------------------------------------------
+        private const double MapZoomMin = 0.75;
+        private const double MapZoomMax = 3.0;
+        private const double MapZoomStep = 0.25;
+        private double _mapZoom = 1.0;
+
+        // Pan: mouse drag moves the map in Viewbox space (the same space the mouse
+        // delta is measured in), clamped so the graph can never be dragged away.
+        private const double MapPanMaxX = 430;   // half the map width
+        private const double MapPanMaxY = 225;   // half the map height
+        private bool _panning;
+        private Point _panStart;
+        private double _panX, _panY;
+
+        private void MapZoomIn_Click(object sender, MouseButtonEventArgs e) => SetMapZoom(_mapZoom + MapZoomStep);
+
+        private void MapZoomOut_Click(object sender, MouseButtonEventArgs e) => SetMapZoom(_mapZoom - MapZoomStep);
+
+        private void SetMapZoom(double zoom)
+        {
+            _mapZoom = Math.Clamp(zoom, MapZoomMin, MapZoomMax);
+            ApplyMapTransform();
+        }
+
+        private void MapPan_Start(object sender, MouseButtonEventArgs e)
+        {
+            if (e.ChangedButton != MouseButton.Left) return;
+            _panning = true;
+            _panStart = e.GetPosition(MapHost);
+            MapHost.CaptureMouse();
+        }
+
+        private void MapPan_Move(object sender, MouseEventArgs e)
+        {
+            if (!_panning) return;
+
+            Point p = e.GetPosition(MapHost);
+            double dx = p.X - _panStart.X, dy = p.Y - _panStart.Y;
+            _panStart = p;
+
+            _panX = Math.Clamp(_panX + dx, -MapPanMaxX, MapPanMaxX);
+            _panY = Math.Clamp(_panY + dy, -MapPanMaxY, MapPanMaxY);
+            ApplyMapTransform();
+        }
+
+        private void MapPan_End(object sender, MouseButtonEventArgs e)
+        {
+            _panning = false;
+            MapHost.ReleaseMouseCapture();
+        }
+
+        /// <summary>
+        /// Zoom around the map centre (430, 225), then translate: the scale is applied
+        /// first so pan deltas stay in screen space no matter how far zoomed in we are.
+        /// </summary>
+        private void ApplyMapTransform()
+        {
+            var group = new TransformGroup();
+            group.Children.Add(new ScaleTransform(_mapZoom, _mapZoom, 430, 225));
+            group.Children.Add(new TranslateTransform(_panX, _panY));
+            GraphMap.RenderTransform = group;
+        }
+
+        private void DrawGraphMap(string a, string b, List<string> route)
+        {
+            GraphMap.Children.Clear();
+
+            bool OnRoute(string city) => route.Exists(r => SameCity(r, city));
+            bool EdgeOnRoute(string u, string v)
+            {
+                for (int i = 0; i + 1 < route.Count; i++)
+                    if ((SameCity(route[i], u) && SameCity(route[i + 1], v)) ||
+                        (SameCity(route[i], v) && SameCity(route[i + 1], u)))
+                        return true;
+                return false;
+            }
+
+            // Edges first (route edges drawn last so they sit on top).
+            for (int pass = 0; pass < 2; pass++)
+            {
+                foreach (var (u, v) in CityGraph.Edges())
+                {
+                    bool hot = EdgeOnRoute(u, v);
+                    if (hot != (pass == 1)) continue;
+                    if (!MapPos.TryGetValue(u, out var pu) || !MapPos.TryGetValue(v, out var pv)) continue;
+
+                    GraphMap.Children.Add(new Line
+                    {
+                        X1 = pu.X, Y1 = pu.Y, X2 = pv.X, Y2 = pv.Y,
+                        Stroke = hot ? MapRoute : MapEdge,
+                        StrokeThickness = hot ? 3.5 : 1.5,
+                        StrokeStartLineCap = PenLineCap.Round,
+                        StrokeEndLineCap = PenLineCap.Round
+                    });
+                }
+            }
+
+            // Nodes + labels
+            foreach (string city in CityGraph.AllCities())
+            {
+                if (!MapPos.TryGetValue(city, out var pos)) continue;
+
+                bool isA = SameCity(city, a);
+                bool isB = SameCity(city, b);
+                double r = isA || isB ? 8 : (OnRoute(city) ? 7 : 5.5);
+                Brush fill = isA ? MapNodeA : isB ? MapNodeB : OnRoute(city) ? MapRouteNode : MapNode;
+
+                var dot = new Ellipse
+                {
+                    Width = r * 2,
+                    Height = r * 2,
+                    Fill = fill,
+                    Stroke = Brushes.White,
+                    StrokeThickness = 1.5
+                };
+                Canvas.SetLeft(dot, pos.X - r);
+                Canvas.SetTop(dot, pos.Y - r);
+                GraphMap.Children.Add(dot);
+
+                bool strong = isA || isB || OnRoute(city);
+                var label = new TextBlock
+                {
+                    Text = city,
+                    FontSize = 11,
+                    FontWeight = strong ? FontWeights.Bold : FontWeights.Normal,
+                    Foreground = strong ? (isB ? MapNodeB : MapNodeA) : MapLabel
+                };
+                label.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                double w = label.DesiredSize.Width, h = label.DesiredSize.Height;
+
+                double lx, ly;
+                switch (pos.Label)
+                {
+                    case 'L': lx = pos.X - r - 4 - w; ly = pos.Y - h / 2; break;
+                    case 'T': lx = pos.X - w / 2;     ly = pos.Y - r - 2 - h; break;
+                    case 'B': lx = pos.X - w / 2;     ly = pos.Y + r + 2; break;
+                    default:  lx = pos.X + r + 4;     ly = pos.Y - h / 2; break;
+                }
+                Canvas.SetLeft(label, lx);
+                Canvas.SetTop(label, ly);
+                GraphMap.Children.Add(label);
+            }
         }
 
         private void BtnCityADrop_Click(object sender, MouseButtonEventArgs e)
         {
             CityBPopup.Visibility = Visibility.Collapsed;
-            CityAPopup.Visibility = CityAPopup.Visibility == Visibility.Visible
-                ? Visibility.Collapsed
-                : Visibility.Visible;
-            if (CityAPopup.Visibility == Visibility.Visible)
-                HighlightCity(CityAPanel, Array.IndexOf(Cities, _cityA));
+            bool open = CityAPopup.Visibility != Visibility.Visible;
+            if (open)
+            {
+                BuildCityPopup(CityAPanel, CityAItem_Click, SearchText);
+                HighlightCity(CityAPanel, _cityA is null ? -1 : _cityList.IndexOf(_cityA));
+            }
+            CityAPopup.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private async void CityAItem_Click(object sender, MouseButtonEventArgs e)
         {
             if (sender is not FrameworkElement { Tag: int index }) return;
-            _cityA = Cities[index];
+            if (index < 0 || index >= _cityList.Count) return;
+            var picked = _cityList[index];
+            _cityA = picked;
             CityAPopup.Visibility = Visibility.Collapsed;
+            ClearCitySearch();
             RefreshCompare();
-            await RefreshTrendAsync(_cityA);
+            await RefreshTrendAsync(picked);
             RefreshCompare();
-            await RefreshStationGraphAsync();
         }
 
         private void BtnCityBDrop_Click(object sender, MouseButtonEventArgs e)
         {
             CityAPopup.Visibility = Visibility.Collapsed;
-            CityBPopup.Visibility = CityBPopup.Visibility == Visibility.Visible
-                ? Visibility.Collapsed
-                : Visibility.Visible;
-            if (CityBPopup.Visibility == Visibility.Visible)
-                HighlightCity(CityBPanel, Array.IndexOf(Cities, _cityB));
+            bool open = CityBPopup.Visibility != Visibility.Visible;
+            if (open)
+            {
+                BuildCityPopup(CityBPanel, CityBItem_Click, SearchText);
+                HighlightCity(CityBPanel, _cityB is null ? -1 : _cityList.IndexOf(_cityB));
+            }
+            CityBPopup.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private async void CityBItem_Click(object sender, MouseButtonEventArgs e)
         {
             if (sender is not FrameworkElement { Tag: int index }) return;
-            _cityB = Cities[index];
+            if (index < 0 || index >= _cityList.Count) return;
+            var picked = _cityList[index];
+            _cityB = picked;
             CityBPopup.Visibility = Visibility.Collapsed;
+            ClearCitySearch();
             RefreshCompare();
-            await RefreshTrendAsync(_cityB);
+            await RefreshTrendAsync(picked);
             RefreshCompare();
         }
 
-        private void BuildCityPopup(StackPanel panel, MouseButtonEventHandler onClick)
+        private void ClearCitySearch()
         {
-            for (int i = 0; i < Cities.Length; i++)
+            if (CitySearchBox is null) return;
+            if (CitySearchBox.Text.Length == 0) return;
+            CitySearchBox.Text = "";
+        }
+
+        private void BuildCityPopup(StackPanel panel, MouseButtonEventHandler onClick, string filter = "")
+        {
+            panel.Children.Clear();
+            string f = filter.Trim();
+
+            for (int i = 0; i < _cityList.Count; i++)
             {
+                if (f.Length > 0 &&
+                    _cityList[i].Name.IndexOf(f, StringComparison.OrdinalIgnoreCase) < 0 &&
+                    _cityList[i].Region.IndexOf(f, StringComparison.OrdinalIgnoreCase) < 0)
+                    continue;
+
                 var item = new Border
                 {
                     CornerRadius = new CornerRadius(6),
@@ -382,24 +800,55 @@ namespace SmogShield_Pakistan.Views
                 item.MouseLeftButtonDown += onClick;
                 item.Child = new TextBlock
                 {
-                    Text = $"{Cities[i].Name} · {Cities[i].Region}",
+                    Text = $"{_cityList[i].Name} · {_cityList[i].Region}",
                     FontSize = 12
                 };
                 panel.Children.Add(item);
             }
         }
 
+        private string SearchText => CitySearchBox?.Text ?? "";
+
+        private void CitySearchBox_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            if (CitySearchHint is null) return;
+            CitySearchHint.Visibility = string.IsNullOrEmpty(CitySearchBox.Text)
+                ? Visibility.Visible : Visibility.Collapsed;
+
+            BuildCityPopup(CityAPanel, CityAItem_Click, SearchText);
+            BuildCityPopup(CityBPanel, CityBItem_Click, SearchText);
+            UpdateSearchCount();
+
+            if (CityAPopup.Visibility == Visibility.Visible)
+                HighlightCity(CityAPanel, _cityA is null ? -1 : _cityList.IndexOf(_cityA));
+            if (CityBPopup.Visibility == Visibility.Visible)
+                HighlightCity(CityBPanel, _cityB is null ? -1 : _cityList.IndexOf(_cityB));
+        }
+
+        private void UpdateSearchCount()
+        {
+            if (CitySearchCount is null || _cityList is null) return;
+            string f = SearchText.Trim();
+            int shown = f.Length == 0
+                ? _cityList.Count
+                : _cityList.Count(c =>
+                    c.Name.IndexOf(f, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    c.Region.IndexOf(f, StringComparison.OrdinalIgnoreCase) >= 0);
+            CitySearchCount.Text = $"{shown} / {_cityList.Count} CITIES";
+        }
+
         private void HighlightCity(StackPanel panel, int selectedIndex)
         {
             var selBg = new SolidColorBrush(Color.FromRgb(0xF0, 0xFD, 0xF4));
             var selFg = new SolidColorBrush(Color.FromRgb(0x16, 0x74, 0x3F));
-            var normal = (Brush)FindResource("DarkText");
-            for (int i = 0; i < panel.Children.Count; i++)
+            var normal = (Brush)FindResource("MainText");
+            foreach (var child in panel.Children)
             {
-                if (panel.Children[i] is not Border b) continue;
-                b.Background = i == selectedIndex ? selBg : Brushes.Transparent;
+                if (child is not Border b) continue;
+                bool selected = b.Tag is int idx && idx == selectedIndex;
+                b.Background = selected ? selBg : Brushes.Transparent;
                 if (b.Child is TextBlock t)
-                    t.Foreground = i == selectedIndex ? selFg : normal;
+                    t.Foreground = selected ? selFg : normal;
             }
         }
 
@@ -443,281 +892,5 @@ namespace SmogShield_Pakistan.Views
             Canvas.SetTop(dot, last.Y - 2.5);
         }
 
-        private async System.Threading.Tasks.Task RefreshStationGraphAsync()
-        {
-            int version = ++_graphVersion;
-            var city = _cityA;
-
-            var stations = await Services.OpenAqService.GetNearbyStationsAsync(city.Name);
-            if (version != _graphVersion) return;
-
-            var canvas = GraphCanvas;
-            canvas.Children.Clear();
-            BfsLevelsPanel.Children.Clear();
-
-            if (stations is null || stations.Count == 0)
-            {
-                BfsSubtitle.Text = $"{city.Name} · no PM2.5 stations within 25 km";
-                BfsFifoText.Text = "  FIFO queue: 0 stations visited";
-                BfsLevelsPanel.Children.Add(LevelRow(0, city.Name, "No nearby station network"));
-                return;
-            }
-
-            int n = stations.Count;
-            double[,] dist = new double[n, n];
-            for (int i = 0; i < n; i++)
-                for (int j = i + 1; j < n; j++)
-                    dist[i, j] = dist[j, i] = Services.OpenAqService.DistanceKm(
-                        stations[i].Lat, stations[i].Lon, stations[j].Lat, stations[j].Lon);
-
-            double threshold = 10;
-            var adj = BuildAdjacency(dist, n, threshold);
-            if (n > 1 && adj.All(a => a.Count == 0))
-            {
-                threshold = 25;
-                adj = BuildAdjacency(dist, n, threshold);
-            }
-
-            var level = new int[n];
-            for (int i = 0; i < n; i++) level[i] = -1;
-            level[0] = 0;
-            var queue = new Queue<int>();
-            queue.Enqueue(0);
-            var levels = new List<List<int>> { new() { 0 } };
-            int visited = 1;
-            while (queue.Count > 0)
-            {
-                int u = queue.Dequeue();
-                foreach (int v in adj[u])
-                {
-                    if (level[v] >= 0) continue;
-                    level[v] = level[u] + 1;
-                    while (levels.Count <= level[v]) levels.Add(new List<int>());
-                    levels[level[v]].Add(v);
-                    queue.Enqueue(v);
-                    visited++;
-                }
-            }
-
-            int shownLevels = Math.Min(levels.Count, 4);
-            int maxLevel = shownLevels - 1;
-            const double canvasW = 640, padX = 18, padY = 20;
-            const double nodeW = 104, nodeH = 56, startH = 74, nodeSpacing = 18;
-
-            double needH = 0;
-            for (int li = 0; li < shownLevels; li++)
-            {
-                double rowH = 0;
-                foreach (var idx in levels[li]) rowH += idx == 0 ? startH : nodeH;
-                rowH += Math.Max(0, levels[li].Count - 1) * nodeSpacing;
-                needH = Math.Max(needH, rowH);
-            }
-            double canvasH = Math.Max(360, needH + 2 * padY);
-            GraphCanvas.Height = canvasH;
-
-            double colGap = maxLevel > 0 ? (canvasW - 2 * padX - nodeW) / maxLevel : 0;
-            var positions = new Point[n];
-            for (int li = 0; li < shownLevels; li++)
-            {
-                var row = levels[li];
-                double totalH = 0;
-                foreach (var idx in row) totalH += idx == 0 ? startH : nodeH;
-                totalH += Math.Max(0, row.Count - 1) * nodeSpacing;
-                double y = (canvasH - totalH) / 2 + 8;
-                double x = padX + li * colGap;
-                foreach (var idx in row)
-                {
-                    positions[idx] = new Point(x, y);
-                    y += (idx == 0 ? startH : nodeH) + nodeSpacing;
-                }
-            }
-
-            var ink = new SolidColorBrush(Color.FromRgb(0x33, 0x41, 0x55));
-            var line = new SolidColorBrush(Color.FromRgb(0x9C, 0xA3, 0xAF));
-            var greenFill = new SolidColorBrush(Color.FromRgb(0xDC, 0xFC, 0xE7));
-            var greenInk = new SolidColorBrush(Color.FromRgb(0x16, 0x74, 0x3F));
-            var lightFill = new SolidColorBrush(Colors.White);
-            var edgePen = new Pen(line, 1.5);
-
-            for (int i = 0; i < n; i++)
-            {
-                if (level[i] < 0 || level[i] >= shownLevels) continue;
-                for (int j = i + 1; j < n; j++)
-                {
-                    if (level[j] < 0 || level[j] >= shownLevels || dist[i, j] > threshold) continue;
-                    var label = dist[i, j].ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " km";
-                    DrawEdge(canvas, edgePen, positions[i], positions[j], label);
-                }
-            }
-
-            for (int i = 0; i < n; i++)
-            {
-                if (level[i] < 0 || level[i] >= shownLevels) continue;
-                var kmText = stations[i].Km.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " km";
-                DrawNode(canvas, positions[i], ShortName(stations[i].Name), kmText,
-                    level[i] == 0 ? "START" : null,
-                    level[i] == 0 ? greenFill : lightFill,
-                    level[i] == 0 ? greenInk : ink,
-                    level[i] == 0 ? greenInk : line);
-            }
-
-            for (int li = 0; li < shownLevels; li++)
-            {
-                string caption = li switch
-                {
-                    0 => "Start node",
-                    1 => "Immediate neighbors",
-                    2 => "Next-unvisited neighbors",
-                    _ => $"Level {li} neighbors"
-                };
-                var names = string.Join(" → ", levels[li].Select(i => ShortName(stations[i].Name)));
-                BfsLevelsPanel.Children.Add(LevelRow(li, names, caption));
-            }
-
-            BfsFifoText.Text = $"  FIFO queue: {visited} stations visited";
-            string startName = ShortName(stations[0].Name);
-            string header = n == 1
-                ? $"{city.Name} station network · single station within 25 km · BFS start: {startName}"
-                : $"{city.Name} station network · proximity links ≤ {threshold.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)} km · BFS start: {startName}";
-            if (shownLevels < levels.Count)
-                header += $" · levels 0–{shownLevels - 1} of {levels.Count - 1}";
-            BfsSubtitle.Text = header;
-        }
-
-        private static List<int>[] BuildAdjacency(double[,] dist, int n, double threshold)
-        {
-            var adj = new List<int>[n];
-            for (int i = 0; i < n; i++) adj[i] = new List<int>();
-            for (int i = 0; i < n; i++)
-                for (int j = i + 1; j < n; j++)
-                    if (dist[i, j] <= threshold)
-                    {
-                        adj[i].Add(j);
-                        adj[j].Add(i);
-                    }
-            return adj;
-        }
-
-        private StackPanel LevelRow(int level, string names, string caption)
-        {
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 10) };
-            var badge = new Border
-            {
-                Background = (Brush)FindResource("LightGreen"),
-                CornerRadius = new CornerRadius(6),
-                Width = 24,
-                Height = 24
-            };
-            badge.Child = new TextBlock
-            {
-                Text = level.ToString(),
-                FontSize = 11,
-                FontWeight = FontWeights.Bold,
-                Foreground = new SolidColorBrush(Color.FromRgb(0x16, 0x74, 0x3F)),
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            var texts = new StackPanel { Margin = new Thickness(8, 0, 0, 0) };
-            texts.Children.Add(new TextBlock
-            {
-                Text = names,
-                FontSize = 12,
-                FontWeight = FontWeights.SemiBold,
-                Foreground = (Brush)FindResource("DarkText"),
-                TextWrapping = TextWrapping.Wrap
-            });
-            texts.Children.Add(new TextBlock
-            {
-                Text = caption,
-                FontSize = 10,
-                Foreground = (Brush)FindResource("LightGrayText")
-            });
-            row.Children.Add(badge);
-            row.Children.Add(texts);
-            return row;
-        }
-
-        private static string ShortName(string name)
-        {
-            name = name.Trim();
-            if (name.Length <= 16) return name;
-            int cut = name.LastIndexOf(' ', 16);
-            if (cut < 8) cut = 16;
-            return name[..cut] + "…";
-        }
-
-        private void DrawEdge(Canvas c, Pen pen, Point a, Point b, string label)
-        {
-            var lineEl = new Line
-            {
-                X1 = a.X + 52,
-                Y1 = a.Y + 28,
-                X2 = b.X + 52,
-                Y2 = b.Y + 28,
-                Stroke = pen.Brush,
-                StrokeThickness = pen.Thickness
-            };
-            c.Children.Add(lineEl);
-
-            var tb = new TextBlock
-            {
-                Text = label,
-                FontSize = 9,
-                Foreground = new SolidColorBrush(Color.FromRgb(0x9C, 0xA3, 0xAF))
-            };
-            c.Children.Add(tb);
-            double mx = (a.X + b.X) / 2 + 52;
-            double my = (a.Y + b.Y) / 2 + 28;
-            Canvas.SetLeft(tb, mx + 4);
-            Canvas.SetTop(tb, my - 10);
-        }
-
-        private void DrawNode(Canvas c, Point p, string title, string code, string? badge,
-            Brush bg, Brush titleInk, Brush borderInk)
-        {
-            var border = new Border
-            {
-                Background = bg,
-                BorderBrush = borderInk,
-                BorderThickness = new Thickness(1.5),
-                CornerRadius = new CornerRadius(8),
-                Padding = new Thickness(10, 6, 10, 6),
-                Width = 104
-            };
-
-            var sp = new StackPanel();
-            sp.Children.Add(new TextBlock
-            {
-                Text = title,
-                FontSize = 11,
-                FontWeight = FontWeights.SemiBold,
-                Foreground = titleInk,
-                HorizontalAlignment = HorizontalAlignment.Center
-            });
-            sp.Children.Add(new TextBlock
-            {
-                Text = code,
-                FontSize = 8,
-                Foreground = new SolidColorBrush(Color.FromRgb(0x9C, 0xA3, 0xAF)),
-                HorizontalAlignment = HorizontalAlignment.Center
-            });
-            if (badge != null)
-            {
-                sp.Children.Add(new TextBlock
-                {
-                    Text = badge,
-                    FontSize = 8,
-                    FontWeight = FontWeights.Bold,
-                    Foreground = new SolidColorBrush(Color.FromRgb(0x16, 0x74, 0x3F)),
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                    Margin = new Thickness(0, 2, 0, 0)
-                });
-            }
-
-            border.Child = sp;
-            c.Children.Add(border);
-            Canvas.SetLeft(border, p.X);
-            Canvas.SetTop(border, p.Y);
-        }
     }
 }

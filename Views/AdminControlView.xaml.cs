@@ -1,11 +1,11 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Shapes;
+using SmogShield_Pakistan.DSA.LinkedList;
 using SmogShield_Pakistan.Models;
 using SmogShield_Pakistan.Services;
 
@@ -48,21 +48,25 @@ namespace SmogShield_Pakistan.Views
         {
             try
             {
-                if (Services.OpenAqService.LastFetchTime <= DateTime.MinValue)
+                if (Services.HawanamaService.LastFetchTime <= DateTime.MinValue)
                 {
                     SyncDateText.Text = "Waiting for first fetch";
                     return;
                 }
 
-                var t = Services.OpenAqService.LastFetchTime.ToLocalTime();
-                var next = t.AddMinutes(15);
-                var left = next - DateTime.Now;
+                var last = Services.HawanamaService.LastFetchTime;
+                var t = Services.HawanamaService.LastFetchPkt;
+                var next = last.AddMinutes(10);
+                var left = next - DateTime.UtcNow;
                 SyncDateText.Text = left.TotalSeconds > 0
                     ? t.ToString("dd MMM yyyy") + " · Next sync in " +
                       (int)left.TotalMinutes + ":" + left.Seconds.ToString("00")
                     : t.ToString("dd MMM yyyy") + " · Sync due";
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Services.AppLog.Warn("Admin: sync countdown could not be updated", ex);
+            }
         }
 
         private async void AdminControlView_Loaded(object sender, RoutedEventArgs e)
@@ -80,25 +84,29 @@ namespace SmogShield_Pakistan.Views
         {
             try
             {
-                await Services.OpenAqService.GetReadingsAsync();
+                await Services.HawanamaService.GetReadingsAsync();
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Services.AppLog.Warn("Admin: readings refresh failed", ex);
+            }
 
             try
             {
-                bool live = Services.OpenAqService.SourceKind == Services.OpenAqService.DataSourceKind.Live;
+                bool live = Services.HawanamaService.SourceKind == Services.HawanamaService.DataSourceKind.Live;
+                bool cached = Services.HawanamaService.SourceKind == Services.HawanamaService.DataSourceKind.Cached;
 
-                ApiStatusText.Text = live ? "Online" : "Fallback";
+                ApiStatusText.Text = live ? "Online" : cached ? "Cached" : "Offline";
                 ApiStatusDot.Fill = live
                     ? new SolidColorBrush(Color.FromRgb(0x16, 0xA3, 0x4A))
                     : new SolidColorBrush(Color.FromRgb(0xF5, 0x9E, 0x0B));
                 ApiStatusSub.Text = live
-                    ? "OpenAQ API · Connection healthy"
-                    : "OpenAQ offline · Using " + Services.OpenAqService.SourceLabel.Trim();
+                    ? "Hawanama API · Connection healthy"
+                    : "Hawanama offline · " + Services.HawanamaService.SourceLabel.Trim();
 
-                if (Services.OpenAqService.LastFetchTime > DateTime.MinValue)
+                if (Services.HawanamaService.LastFetchTime > DateTime.MinValue)
                 {
-                    var t = Services.OpenAqService.LastFetchTime.ToLocalTime();
+                    var t = Services.HawanamaService.LastFetchPkt;
                     SyncTimeText.Text = t.ToString("HH:mm:ss") + " PKT";
                 }
                 else
@@ -107,13 +115,15 @@ namespace SmogShield_Pakistan.Views
                 }
                 UpdateSyncCountdown();
 
-                DataSourceText.Text = Services.OpenAqService.SourceLabel.Trim();
-                DataSourceSub.Text = Services.OpenAqService.IsSyncing
+                DataSourceText.Text = Services.HawanamaService.SourceLabel.Trim();
+                DataSourceSub.Text = Services.HawanamaService.IsSyncing
                     ? "Sync in progress…"
-                    : (live ? "Fetched " + Services.OpenAqService.LastFetchTime.ToLocalTime().ToString("HH:mm") + " PKT · Cached 15 min"
-                            : "Backup CSV · Available on standby");
+                    : (live ? "Fetched " + Services.HawanamaService.LastFetchPkt.ToString("HH:mm") + " PKT · Cached 10 min"
+                            : "No live data · awaiting provider");
 
-                SystemStatusBadge.Text = live ? "  ALL SYSTEMS OPERATIONAL" : "  FALLBACK MODE ACTIVE";
+                SystemStatusBadge.Text = live
+                    ? "  ALL SYSTEMS OPERATIONAL"
+                    : cached ? "  CACHED DATA IN USE" : "  PROVIDER UNAVAILABLE";
                 SystemStatusBadge.Foreground = live
                     ? new SolidColorBrush(Color.FromRgb(0x16, 0x74, 0x3F))
                     : new SolidColorBrush(Color.FromRgb(0xB4, 0x53, 0x09));
@@ -124,20 +134,47 @@ namespace SmogShield_Pakistan.Views
                     ? (Brush)FindResource("LightGreen")
                     : new SolidColorBrush(Color.FromRgb(0xFF, 0xFB, 0xEB));
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Services.AppLog.Warn("Admin: system health panel could not be refreshed", ex);
+            }
         }
+
+        // Doubly linked list (newest first): O(1) unlink when a visitor entry is deleted.
+        private DoublyLinkedList<VisitorLog> _feed = new();
+        private int _totalVisitors;   // real row count in the database (the feed only holds the newest 50)
 
         private void LoadVisitors()
         {
             try
             {
                 var logs = DatabaseHelper.GetVisitors(50);
+                var feed = new DoublyLinkedList<VisitorLog>();
+                foreach (var v in logs) feed.Add(v);
+                _feed = feed;
+                _totalVisitors = DatabaseHelper.GetVisitorCount();
+                RenderVisitors();
+            }
+            catch
+            {
+                VisitorsList.ItemsSource = Array.Empty<VisitorRow>();
+                VisitorsFooterText.Text = "Unable to load visitor entries.";
+            }
+        }
+
+        private void RenderVisitors()
+        {
+            try
+            {
+                var feed = _feed;
+                var logs = feed.ToList();
+
                 var rows = new List<VisitorRow>();
                 var highlight = new SolidColorBrush(Color.FromRgb(0xF0, 0xFD, 0xF4));
 
-                for (int i = 0; i < logs.Count; i++)
+                int rank = 0;
+                foreach (var v in feed)
                 {
-                    var v = logs[i];
                     rows.Add(new VisitorRow
                     {
                         Id = v.Id,
@@ -148,20 +185,24 @@ namespace SmogShield_Pakistan.Views
                         Purpose = v.Details,
                         Page = v.Page,
                         VisitText = v.VisitCount > 1 ? $"{v.VisitCount} visits" : "1 visit",
-                        RowBg = i == 0 ? highlight : Brushes.Transparent
+                        RowBg = rank == 0 ? highlight : Brushes.Transparent
                     });
+                    rank++;
                 }
 
                 VisitorsList.ItemsSource = rows;
                 EntriesBadgeText.Text = logs.Count == 0
                     ? "NO ENTRIES"
-                    : $"{logs.Count} ENTR{(logs.Count == 1 ? "Y" : "IES")}";
+                    : _totalVisitors > logs.Count
+                        ? $"{logs.Count} OF {_totalVisitors} ENTRIES"
+                        : $"{logs.Count} ENTR{(logs.Count == 1 ? "Y" : "IES")}";
                 int totalVisits = logs.Sum(v => Math.Max(1, v.VisitCount));
                 VisitorsFooterText.Text = $"Showing {rows.Count} visitors · {totalVisits} total visits · Newest first · Times in PKT";
             }
             catch
             {
                 VisitorsList.ItemsSource = Array.Empty<VisitorRow>();
+                VisitorsFooterText.Text = "Unable to load visitor entries.";
             }
         }
 
@@ -171,23 +212,34 @@ namespace SmogShield_Pakistan.Views
             if (MessageBox.Show("Delete this visitor entry?", "SmogShield",
                     MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
 
+            var entry = _feed.FirstOrDefault(v => v.Id == id);
+            if (entry is not null)
+            {
+                _feed.Remove(entry);
+                if (_totalVisitors > 0) _totalVisitors--;
+            }
+
             System.Threading.Tasks.Task.Run(() => DatabaseHelper.DeleteVisitor(id));
-            LoadVisitors();
+            RenderVisitors();
         }
 
         private async void BtnForceRefresh_Click(object sender, MouseButtonEventArgs e)
         {
             try
             {
-                await Services.OpenAqService.GetReadingsAsync(forceRefresh: true);
+                await Services.HawanamaService.GetReadingsAsync(forceRefresh: true);
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Services.AppLog.Warn("Admin: forced data refresh failed", ex);
+                ApiStatusText.Text = "Refresh failed";
+            }
             await RefreshSystemHealthAsync();
         }
 
         private void BtnClearCache_Click(object sender, MouseButtonEventArgs e)
         {
-            Services.OpenAqService.ClearCache();
+            Services.HawanamaService.ClearCache();
             _ = RefreshSystemHealthAsync();
         }
 
@@ -278,6 +330,40 @@ namespace SmogShield_Pakistan.Views
             NavSystemStatusText.FontWeight = FontWeights.Normal;
         }
 
+        private async void BtnExportReadings_Click(object sender, MouseButtonEventArgs e)
+        {
+            try
+            {
+                var readings = await Services.HawanamaService.GetReadingsAsync();
+                if (readings.Count == 0)
+                {
+                    MessageBox.Show("No air readings are available to export yet. Try Force Refresh first.",
+                        "SmogShield", MessageBoxButton.OK, MessageBoxImage.Information);
+                    return;
+                }
+
+                var dialog = new Microsoft.Win32.SaveFileDialog
+                {
+                    FileName = $"air_readings_{DateTime.Now:yyyyMMdd_HHmm}.csv",
+                    Filter = "CSV files (*.csv)|*.csv",
+                    DefaultExt = ".csv"
+                };
+
+                if (dialog.ShowDialog() == true)
+                {
+                    CsvDataService.ExportReadings(readings, dialog.FileName);
+                    MessageBox.Show($"Exported {readings.Count} air readings to CSV.",
+                        "SmogShield", MessageBoxButton.OK, MessageBoxImage.Information);
+                }
+            }
+            catch (Exception ex)
+            {
+                Services.AppLog.Warn("Admin: readings CSV export failed", ex);
+                MessageBox.Show("The readings export failed: " + ex.Message,
+                    "SmogShield", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
         private void BtnExportCsv_Click(object sender, MouseButtonEventArgs e)
         {
             try
@@ -297,7 +383,12 @@ namespace SmogShield_Pakistan.Views
                         "SmogShield", MessageBoxButton.OK, MessageBoxImage.Information);
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Services.AppLog.Warn("Admin: visitors CSV export failed", ex);
+                MessageBox.Show("The visitor export failed: " + ex.Message,
+                    "SmogShield", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
         }
     }
 }

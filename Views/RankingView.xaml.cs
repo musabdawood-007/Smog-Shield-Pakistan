@@ -1,10 +1,13 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using SmogShield_Pakistan.DSA.Sorting;
+using SmogShield_Pakistan.DSA.Trees;
 using SmogShield_Pakistan.Services;
 
 namespace SmogShield_Pakistan.Views
@@ -15,7 +18,6 @@ namespace SmogShield_Pakistan.Views
         public string City { get; set; } = "";
         public string Region { get; set; } = "";
         public double Pm25 { get; set; }
-        public double Pm10 { get; set; }
 
         public string Rank { get; set; } = "";
         public string Pollutant { get; set; } = "PM2.5";
@@ -29,34 +31,50 @@ namespace SmogShield_Pakistan.Views
         public Brush Top5Bg { get; set; } = Brushes.Transparent;
         public Brush Top5Fg { get; set; } = Brushes.Gray;
         public Visibility Top5Vis { get; set; } = Visibility.Collapsed;
+
+        // Smog-gun advisory: shown when the city's PM2.5 is above the Settings alert limit
+        // (SmogGunAdvisor, i.e. AppSettings.Threshold) - same rule as every other flag.
+        public Brush SmogGunBg { get; set; } = Brushes.Transparent;
+        public Brush SmogGunFg { get; set; } = Brushes.Gray;
+        public Visibility SmogGunVis { get; set; } = Visibility.Collapsed;
+    }
+
+    public class CoverageRow
+    {
+        public string City { get; set; } = "";
+        public string Region { get; set; } = "";
+        public string Status { get; set; } = "";
+        public string Availability { get; set; } = "";
+        public string Frequency { get; set; } = "";
+        public string Latest { get; set; } = "";
+        public Brush StatusBg { get; set; } = Brushes.Transparent;
+        public Brush StatusFg { get; set; } = Brushes.Gray;
     }
 
     public partial class RankingView : UserControl
     {
 
-        private readonly List<CityRank> _cities = new()
-        {
-            new() { City="Lahore",      Region="Punjab",                    Pm25=128.6, Pm10=210.5 },
-            new() { City="Faisalabad",  Region="Punjab",                    Pm25=112.3, Pm10=185.2 },
-            new() { City="Multan",      Region="Punjab",                    Pm25=98.7,  Pm10=160.8 },
-            new() { City="Gujranwala",  Region="Punjab",                    Pm25=91.5,  Pm10=148.3 },
-            new() { City="Peshawar",    Region="Khyber Pakhtunkhwa",        Pm25=84.2,  Pm10=135.7 },
-            new() { City="Karachi",     Region="Sindh",                     Pm25=78.4,  Pm10=128.9 },
-            new() { City="Rawalpindi",  Region="Punjab",                    Pm25=62.8,  Pm10=102.4 },
-            new() { City="Quetta",      Region="Balochistan",               Pm25=51.6,  Pm10=85.1  },
-            new() { City="Hyderabad",   Region="Sindh",                     Pm25=42.3,  Pm10=70.6  },
-            new() { City="Islamabad",   Region="Islamabad Capital Territory", Pm25=35.2, Pm10=58.3 },
-        };
+        private readonly List<CityRank> _cities = new();
 
         private bool _descending = true;
         private string _pollutant = "PM2.5";
+        private bool _staleFallback;   // true when no city has fresh data, so the ranking is labelled stale
 
         private static readonly Brush Green = new SolidColorBrush(Color.FromRgb(0x16, 0xA3, 0x4A));
         private static readonly Brush GreenDark = new SolidColorBrush(Color.FromRgb(0x16, 0x74, 0x3F));
         private static readonly Brush GreenBg = new SolidColorBrush(Color.FromRgb(0xDC, 0xFC, 0xE7));
         private static readonly Brush GreenRow = new SolidColorBrush(Color.FromRgb(0xF0, 0xFD, 0xF4));
+        private static readonly Brush GrayBg = new SolidColorBrush(Color.FromRgb(0xF3, 0xF4, 0xF6));
         private static readonly Brush Gray6 = new SolidColorBrush(Color.FromRgb(0x6B, 0x72, 0x80));
         private static readonly Brush Gray9 = new SolidColorBrush(Color.FromRgb(0x9C, 0xA3, 0xAF));
+        private static readonly Brush AmberBg = new SolidColorBrush(Color.FromRgb(0xFE, 0xF3, 0xC7));
+        private static readonly Brush AmberFg = new SolidColorBrush(Color.FromRgb(0xB4, 0x53, 0x09));
+        private static readonly Brush RedBg = new SolidColorBrush(Color.FromRgb(0xFE, 0xE2, 0xE2));
+        private static readonly Brush RedFg = new SolidColorBrush(Color.FromRgb(0xB9, 0x1C, 0x1C));
+        private static readonly Brush RedBorder = new SolidColorBrush(Color.FromRgb(0xFE, 0xCA, 0xCA));
+        private static readonly Brush ClearBg = new SolidColorBrush(Color.FromRgb(0xF0, 0xFD, 0xF4));
+        private static readonly Brush ClearFg = new SolidColorBrush(Color.FromRgb(0x16, 0x65, 0x34));
+        private static readonly Brush ClearBorder = new SolidColorBrush(Color.FromRgb(0xBB, 0xF7, 0xD0));
 
         public RankingView()
         {
@@ -98,139 +116,123 @@ namespace SmogShield_Pakistan.Views
                 UpdateSourceBadge();
                 RefreshRanking();
 
-                var readings = await Services.OpenAqService.GetReadingsAsync();
+                var readings = await Services.HawanamaService.GetReadingsAsync();
                 ApplyReadings(readings);
+                ApplyCoverage(await Services.HawanamaService.GetCityCoverageAsync());
                 RefreshRanking();
                 UpdateSourceBadge();
-                DataNoticeText.Text = OpenAqService.SourceKind == OpenAqService.DataSourceKind.Live
-                    ? $"Live OpenAQ data · { _cities.Count } cities · Last sync {OpenAqService.LastFetchTime.ToLocalTime():HH:mm} PKT · Source: OpenAQ (openaq.org)"
-                    : "OpenAQ offline · Showing " + OpenAqService.SourceLabel.Trim().ToLowerInvariant();
+                DataNoticeText.Text = HawanamaService.SourceKind == HawanamaService.DataSourceKind.Live
+                    ? (_staleFallback
+                        ? $"Live Hawanama data · no fresh stations right now · {_cities.Count} cities shown from stale readings · Last sync {HawanamaService.LastFetchPktText} · {HawanamaService.SourceAttribution}"
+                        : $"Live Hawanama data · {_cities.Count} cities with fresh stations · Last sync {HawanamaService.LastFetchPktText} · {HawanamaService.SourceAttribution}")
+                    : "Hawanama offline · " + HawanamaService.SourceLabel.Trim().ToLowerInvariant();
             }
-            catch { RefreshRanking(); }
+            catch (Exception ex)
+            {
+                Services.AppLog.Warn("Ranking: readings could not be loaded", ex);
+                DataNoticeText.Text = "Could not load rankings · see " + Services.AppLog.LogFile;
+                RefreshRanking();
+            }
         }
 
         private void UpdateSourceBadge()
         {
-            SourceBadgeText.Text = OpenAqService.IsSyncing ? "  SYNCING LIVE DATA…" : OpenAqService.SourceLabel;
-            SourceBadgeText.Foreground = OpenAqService.SourceKind == OpenAqService.DataSourceKind.Live
+            SourceBadgeText.Text = HawanamaService.IsSyncing ? "  SYNCING LIVE DATA…" : HawanamaService.SourceLabel;
+            SourceBadgeText.Foreground = HawanamaService.SourceKind == HawanamaService.DataSourceKind.Live
                 ? GreenDark
                 : new SolidColorBrush(Color.FromRgb(0xB4, 0x53, 0x09));
         }
 
         private void ApplyReadings(List<SmogShield_Pakistan.Models.Reading> readings)
         {
-            if (readings.Count == 0) return;
-
-            var grouped = readings
-                .GroupBy(r => r.City)
-                .Select(g => new
-                {
-                    City = g.Key,
-                    Pm25 = g.Average(r => r.Pm25),
-                    Pm10 = g.Average(r => r.Pm10)
-                })
-                .ToList();
-
-            if (grouped.Count < 3) return;
+            // Same shared aggregation as Landing/Dashboard/Compare: mean PM2.5 of a city's
+            // fresh stations, rounded to 1 dp. Stale-only cities are used only when nothing
+            // is fresh, and the ranking is labelled accordingly.
+            var summaries = CitySummaryBuilder.Build(readings);
+            var fresh = summaries.Where(s => s.HasFreshData).ToList();
+            _staleFallback = fresh.Count == 0;
+            var pool = _staleFallback ? summaries : fresh;
 
             _cities.Clear();
-            foreach (var g in grouped)
+            foreach (var s in pool)
             {
                 _cities.Add(new CityRank
                 {
-                    City = g.City,
-                    Region = RegionFor(g.City),
-                    Pm25 = Math.Round(g.Pm25, 1),
-                    Pm10 = Math.Round(g.Pm10, 1)
+                    City = s.City,
+                    Region = RegionFor(s.City),
+                    Pm25 = s.Pm25
                 });
             }
         }
 
-        private static string RegionFor(string city) => OpenAqService.ProvinceOf(city);
+        private static string RegionFor(string city) => HawanamaService.ProvinceOf(city);
 
-        private static void MergeSort(List<CityRank> list, bool descending)
+        private void ApplyCoverage(IReadOnlyList<HawanamaService.CityCoverage> coverage)
         {
-            if (list.Count <= 1) return;
-            var temp = new List<CityRank>(list.Count);
-            MergeSortHelper(list, temp, 0, list.Count - 1, descending);
+            var regular = coverage.Where(c => c.RegularlyReporting).Select(ToCoverageRow).ToList();
+            var other = coverage.Where(c => c.Stations > 0 && !c.RegularlyReporting).Select(ToCoverageRow).ToList();
+
+            RegularCitiesList.ItemsSource = regular;
+            OtherCitiesList.ItemsSource = other;
+            TxtCoverageTotal.Text = $"{coverage.Count} cities";
+            TxtRegularCount.Text = $"{regular.Count} of {coverage.Count} cities regularly reporting";
+            TxtOtherCount.Text = $"{other.Count} of {coverage.Count} cities with partial or stale coverage";
+            TxtRegularEmpty.Visibility = regular.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            TxtOtherEmpty.Visibility = other.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
-        private static void MergeSortHelper(List<CityRank> list, List<CityRank> temp, int left, int right, bool desc)
+        private static CoverageRow ToCoverageRow(HawanamaService.CityCoverage c)
         {
-            if (left >= right) return;
-            int mid = left + (right - left) / 2;
-            MergeSortHelper(list, temp, left, mid, desc);
-            MergeSortHelper(list, temp, mid + 1, right, desc);
-            Merge(list, temp, left, mid, right, desc);
-        }
-
-        private static void Merge(List<CityRank> list, List<CityRank> temp, int left, int mid, int right, bool desc)
-        {
-            temp.Clear();
-            int i = left, j = mid + 1;
-            while (i <= mid && j <= right)
+            (Brush bg, Brush fg) = c.Status switch
             {
-                double a = Val(list[i]), b = Val(list[j]);
-                bool takeA = desc ? a >= b : a <= b;
-                temp.Add(takeA ? list[i++] : list[j++]);
-            }
-            while (i <= mid) temp.Add(list[i++]);
-            while (j <= right) temp.Add(list[j++]);
-            for (int k = 0; k < temp.Count; k++)
-                list[left + k] = temp[k];
-        }
+                "Regular" => (GreenBg, GreenDark),
+                "Intermittent" => (AmberBg, AmberFg),
+                _ => (GrayBg, Gray6)
+            };
 
-        private static void QuickSort(List<CityRank> list, bool descending)
-        {
-            if (list.Count <= 1) return;
-            QuickSortHelper(list, 0, list.Count - 1, descending);
-        }
-
-        private static void QuickSortHelper(List<CityRank> list, int low, int high, bool desc)
-        {
-            if (low < high)
+            return new CoverageRow
             {
-                int pi = Partition(list, low, high, desc);
-                QuickSortHelper(list, low, pi - 1, desc);
-                QuickSortHelper(list, pi + 1, high, desc);
-            }
+                City = c.City,
+                Region = c.Province,
+                Status = c.Status,
+                Availability = c.AvailabilityText,
+                Frequency = c.FrequencyText,
+                Latest = c.LatestText,
+                StatusBg = bg,
+                StatusFg = fg
+            };
         }
-
-        private static int Partition(List<CityRank> list, int low, int high, bool desc)
-        {
-            double pivot = Val(list[high]);
-            int i = low - 1;
-            for (int j = low; j < high; j++)
-            {
-                double v = Val(list[j]);
-                bool cond = desc ? v >= pivot : v <= pivot;
-                if (cond)
-                {
-                    i++;
-                    (list[i], list[j]) = (list[j], list[i]);
-                }
-            }
-            (list[i + 1], list[high]) = (list[high], list[i + 1]);
-            return i + 1;
-        }
-
-        private static double Val(CityRank c) => c.Pm25;
 
         private void RefreshRanking()
         {
+            if (_cities.Count == 0)
+            {
+                RankingList.ItemsSource = Array.Empty<CityRank>();
+                TxtTotalCities.Text = "0";
+                TxtRegionCount.Text = "Across 0 regions";
+                TxtHighestVal.Text = "—";
+                TxtLowestVal.Text = "—";
+                TxtHighestCity.Text = "No city data";
+                TxtLowestCity.Text = "No city data";
+                TxtHighestUnit.Text = "";
+                TxtLowestUnit.Text = "";
+                TxtShowing.Text = "No measured city readings yet · " + HawanamaService.SourceLabel.Trim();
+                TxtOrder.Text = _descending ? "DESCENDING ORDER" : "ASCENDING ORDER";
+                TxtAlgoDetail.Text =
+                    "Rankings are built from city averages of fresh measured PM2.5 stations; no readings are available right now.";
+                UpdateSmogGunBanner(Array.Empty<CityRank>());
+                return;
+            }
+
+            _pollutant = "PM2.5";
 
             var work = _cities.Select(c => new CityRank
             {
-                City = c.City, Region = c.Region, Pm25 = c.Pm25, Pm10 = c.Pm10
+                City = c.City, Region = c.Region, Pm25 = c.Pm25
             }).ToList();
 
-            if (_pollutant == "PM10")
-            {
-                foreach (var c in work) { c.Pm25 = c.Pm10; }
-            }
-
-            if (_descending) MergeSort(work, true);
-            else QuickSort(work, false);
+            if (_descending) MergeSort.Sort(work, c => c.Pm25, true);
+            else QuickSort.Sort(work, c => c.Pm25, false);
 
             double max = work.Max(c => c.Pm25);
             double min = work.Min(c => c.Pm25);
@@ -243,11 +245,11 @@ namespace SmogShield_Pakistan.Views
                 c.Pollutant = _pollutant;
                 bool asAqi = AppSettings.Unit == DisplayUnit.Aqi;
                 c.ValueDisplay = asAqi
-                    ? Services.OpenAqService.Pm25ToAqi(c.Pm25).ToString("0")
+                    ? Services.HawanamaService.Pm25ToAqi(c.Pm25).ToString("0")
                     : c.Pm25.ToString("0.0");
                 c.Unit = asAqi ? "US AQI" : "µg/m³";
-                double scaleMax = asAqi ? Math.Max(50, Services.OpenAqService.Pm25ToAqi(max)) : max;
-                c.BarWidth = 20 + ((asAqi ? Services.OpenAqService.Pm25ToAqi(c.Pm25) : c.Pm25) / scaleMax) * 55;
+                double scaleMax = asAqi ? Math.Max(50, Services.HawanamaService.Pm25ToAqi(max)) : max;
+                c.BarWidth = 20 + ((asAqi ? Services.HawanamaService.Pm25ToAqi(c.Pm25) : c.Pm25) / scaleMax) * 55;
 
                 bool top5 = i < 5;
                 c.Top5Vis = top5 ? Visibility.Visible : Visibility.Collapsed;
@@ -268,34 +270,85 @@ namespace SmogShield_Pakistan.Views
                     c.RankFg = Gray6;
                     c.BarColor = Gray9;
                 }
+
+                // Smog-gun advisory: flag every city whose US AQI has reached the deployment threshold.
+                bool deploy = Services.SmogGunAdvisor.ShouldDeploy(c.Pm25);
+                c.SmogGunVis = deploy ? Visibility.Visible : Visibility.Collapsed;
+                c.SmogGunBg = deploy ? RedBg : Brushes.Transparent;
+                c.SmogGunFg = deploy ? RedFg : Gray9;
             }
 
             RankingList.ItemsSource = work;
+            UpdateSmogGunBanner(work);
 
             bool showAqi = AppSettings.Unit == DisplayUnit.Aqi;
             string cardVal(double pm25) => showAqi
-                ? Services.OpenAqService.Pm25ToAqi(pm25).ToString("0")
+                ? Services.HawanamaService.Pm25ToAqi(pm25).ToString("0")
                 : pm25.ToString("0.0");
             string cardUnit = showAqi ? "US AQI" : "µg/m³";
             TxtTotalCities.Text = work.Count.ToString();
+            TxtRegionCount.Text = $"Across {work.Select(c => c.Region).Distinct().Count()} regions";
+            // AVL tree (self-balancing BST) keyed by PM2.5: the rightmost node is the highest city,
+            // the leftmost node is the lowest - correct for both sort directions.
+            var byPm25 = new AvlTree<double, CityRank>();
+            foreach (var city in work) byPm25.Insert(city.Pm25, city);
+            CityRank highest = byPm25.TryGetMax(out var hi) ? hi : work[0];
+            CityRank lowest = byPm25.TryGetMin(out var lo) ? lo : work[work.Count - 1];
+
             TxtHighestLabel.Text = "Highest " + _pollutant;
-            TxtHighestVal.Text = cardVal(work.First().Pm25);
-            TxtHighestCity.Text = work.First().City;
+            TxtHighestVal.Text = cardVal(highest.Pm25);
+            TxtHighestCity.Text = highest.City;
             TxtHighestUnit.Text = cardUnit;
             TxtLowestLabel.Text = "Lowest " + _pollutant;
-            TxtLowestVal.Text = cardVal(work.Last().Pm25);
-            TxtLowestCity.Text = work.Last().City;
+            TxtLowestVal.Text = cardVal(lowest.Pm25);
+            TxtLowestCity.Text = lowest.City;
             TxtLowestUnit.Text = cardUnit;
 
-            TxtShowing.Text = $"Showing 1–{work.Count} of {work.Count} cities · City averages · {OpenAqService.SourceLabel.Trim()}";
+            // Ranking basis label: always say exactly what the list is ordered by.
+            string basis = _staleFallback
+                ? "Stale-only city averages · no fresh station data"
+                : "Fresh-station city averages (≤2 h) · same basis as Dashboard";
+            TxtShowing.Text = $"Showing 1–{work.Count} of {work.Count} cities · {basis} · {HawanamaService.SourceLabel.Trim()}";
             TxtOrder.Text = _descending ? "DESCENDING ORDER" : "ASCENDING ORDER";
 
             TxtAlgorithm.Text = _descending
                 ? "  Sorted via Merge Sort Algorithm (O(n log n))"
                 : "  Sorted via Quick Sort Algorithm (avg O(n log n))";
-            TxtAlgoDetail.Text = _pollutant == "PM2.5"
-                ? "Merge Sort: O(n log n) · Quick Sort: average O(n log n). PM2.5 and PM10 are ranked separately; this view shows PM2.5 only."
-                : "Merge Sort: O(n log n) · Quick Sort: average O(n log n). PM2.5 and PM10 are ranked separately; this view shows PM10 only.";
+            TxtAlgoDetail.Text =
+                "Merge Sort: O(n log n) · Quick Sort: average O(n log n). Rankings order cities by mean PM2.5 (µg/m³) of their fresh stations; US AQI is derived from that same mean.";
+        }
+
+        // ------------------------------------------------------------------
+        // Smog-gun advisory banner. A city qualifies when its PM2.5 is above the Settings alert
+        // limit (SmogGunAdvisor.RuleText); the three most urgent are pulled out with our max-heap
+        // (HeapSelect.TopK), O(n log k).
+        // ------------------------------------------------------------------
+        private void UpdateSmogGunBanner(IEnumerable<CityRank> work)
+        {
+            const int show = 3;
+            int flagged = Services.SmogGunAdvisor.CountFlagged(work, c => c.Pm25);
+            var top = Services.SmogGunAdvisor.Shortlist(work, c => c.Pm25, show);
+
+            if (flagged == 0)
+            {
+                SmogGunBanner.Background = ClearBg;
+                SmogGunBanner.BorderBrush = ClearBorder;
+                SmogGunBannerIcon.Fill = ClearFg;
+                TxtSmogGun.Foreground = ClearFg;
+                TxtSmogGun.Text =
+                    $"SMOG GUN ADVISORY · No city is above the alert limit ({Services.SmogGunAdvisor.RuleText}) · all clear";
+                return;
+            }
+
+            string list = string.Join("  ›  ", top.Select(c => $"{c.City} ({Services.SmogGunAdvisor.Aqi(c.Pm25)})"));
+
+            SmogGunBanner.Background = RedBg;
+            SmogGunBanner.BorderBrush = RedBorder;
+            SmogGunBannerIcon.Fill = RedFg;
+            TxtSmogGun.Foreground = RedFg;
+            TxtSmogGun.Text =
+                $"SMOG GUN ADVISORY · {flagged} {(flagged == 1 ? "city is" : "cities are")} above the alert limit ({Services.SmogGunAdvisor.RuleText}) · " +
+                $"Priority deployment: {list} · shortlist picked with our max-heap TopK";
         }
 
         private void BtnSortDropdown_Click(object sender, MouseButtonEventArgs e)
@@ -340,12 +393,8 @@ namespace SmogShield_Pakistan.Views
 
         private void PollutantOption_PM10(object sender, MouseButtonEventArgs e)
         {
-            _pollutant = "PM10";
-            TxtPollutantValue.Text = "PM10";
-            OptPm10.Background = GreenBg;
-            OptPm25.Background = Brushes.Transparent;
-            PollutantPopup.Visibility = Visibility.Collapsed;
-            RefreshRanking();
+            DataNoticeText.Text = "PM10 is not published by the Hawanama open-data API (PM2.5 only). Ranking stays on PM2.5.";
+            PollutantOption_PM25(sender, e);
         }
 
         private void NavDashboard_Click(object sender, MouseButtonEventArgs e)
@@ -370,6 +419,90 @@ namespace SmogShield_Pakistan.Views
         {
             if (Window.GetWindow(this) is MainWindow mw)
                 mw.ShowSettings();
+        }
+
+        private void WorkspaceTitle_Click(object sender, MouseButtonEventArgs e)
+        {
+            var popup = new Popup();
+            popup.PlacementTarget = WorkspaceTitle;
+            popup.Width = 200;
+            popup.IsOpen = true;
+
+            var panel = new StackPanel();
+
+            Border AddItem(string title, Action action)
+            {
+                var item = new Border
+                {
+                    Background = Brushes.Transparent,
+                    CornerRadius = new CornerRadius(6),
+                    Padding = new Thickness(10, 7, 10, 7),
+                    Cursor = Cursors.Hand,
+                    Margin = new Thickness(0, 0, 0, 4)
+                };
+                item.MouseLeftButtonDown += (_, _) => { popup.IsOpen = false; action(); };
+                var sp = new StackPanel { Orientation = Orientation.Horizontal };
+                sp.Children.Add(new TextBlock { Text = title, FontSize = 12, Foreground = (Brush)FindResource("MainText") });
+                item.Child = sp;
+                panel.Children.Add(item);
+                return item;
+            }
+
+            AddItem("Dashboard", () => { if (Window.GetWindow(this) is MainWindow mw) mw.ShowDashboard(); });
+            AddItem("Ranking", () => { if (Window.GetWindow(this) is MainWindow mw) mw.ShowRanking(); });
+            AddItem("Search", () => { if (Window.GetWindow(this) is MainWindow mw) mw.ShowSearch(); });
+            AddItem("Compare", () => { if (Window.GetWindow(this) is MainWindow mw) mw.ShowCompare(); });
+            AddItem("Settings", () => { if (Window.GetWindow(this) is MainWindow mw) mw.ShowSettings(); });
+
+            var content = new Border
+            {
+                Background = Brushes.White,
+                BorderBrush = (Brush)FindResource("BorderGray"),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(6),
+                Child = panel
+            };
+            popup.Child = content;
+        }
+
+        private void UserDetails_Click(object sender, MouseButtonEventArgs e)
+        {
+            var popup = new Popup();
+            popup.PlacementTarget = UserDetailsBox;
+            popup.Width = 220;
+            popup.IsOpen = true;
+
+            var panel = new StackPanel();
+            panel.Children.Add(new TextBlock { Text = "Name", FontSize = 10, Foreground = (Brush)FindResource("LightGrayText") });
+            panel.Children.Add(new TextBlock { Text = AppSettings.VisitorName, FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = (Brush)FindResource("MainText") });
+            panel.Children.Add(new TextBlock { Text = "Email", FontSize = 10, Foreground = (Brush)FindResource("LightGrayText") });
+            panel.Children.Add(new TextBlock { Text = AppSettings.VisitorEmail, FontSize = 12, Foreground = (Brush)FindResource("MainText") });
+            panel.Children.Add(new TextBlock { Text = "Purpose", FontSize = 10, Foreground = (Brush)FindResource("LightGrayText") });
+            panel.Children.Add(new TextBlock { Text = AppSettings.VisitorPurpose, FontSize = 12, Foreground = (Brush)FindResource("MainText") });
+
+            var closeBorder = new Border
+            {
+                Width = 22,
+                Height = 22,
+                Cursor = Cursors.Hand,
+                Background = Brushes.Transparent,
+                Margin = new Thickness(0, 8, 0, 0)
+            };
+            closeBorder.MouseLeftButtonDown += (_, _) => popup.IsOpen = false;
+            closeBorder.Child = new TextBlock { Text = "✕", FontSize = 11, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            panel.Children.Add(closeBorder);
+
+            var content = new Border
+            {
+                Background = Brushes.White,
+                BorderBrush = (Brush)FindResource("BorderGray"),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(12, 10, 12, 10),
+                Child = panel
+            };
+            popup.Child = content;
         }
 
         private void BtnEndSession_Click(object sender, MouseButtonEventArgs e)

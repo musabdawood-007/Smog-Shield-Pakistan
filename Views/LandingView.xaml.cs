@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -7,6 +7,7 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using SmogShield_Pakistan.DSA.LinkedList;
 
 namespace SmogShield_Pakistan.Views
 {
@@ -36,7 +37,8 @@ namespace SmogShield_Pakistan.Views
              "Hyderabad, fading in the fog.", "Pacco Qillo Fort · Sindh, Pakistan"),
         };
 
-        private int _currentIndex;
+        private int _rotations;
+        private readonly CircularLinkedList<(string Image, string Headline, string Subtext)> _slides = new();
         private bool _useImgA = true;
         private bool _isAnimating;
         private readonly DispatcherTimer _timer;
@@ -44,6 +46,7 @@ namespace SmogShield_Pakistan.Views
         public LandingView()
         {
             InitializeComponent();
+            _slides.AddRange(_cities);
 
             _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
             _timer.Tick += Timer_Tick;
@@ -56,10 +59,15 @@ namespace SmogShield_Pakistan.Views
         {
             try
             {
-                LoadSlide(0, animate: false);
+                _rotations = 0;
+                _slides.ResetCursor();
+                LoadSlide(_slides.Current, 0, animate: false);
                 _timer.Start();
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Services.AppLog.Warn("Landing: slideshow could not start", ex);
+            }
 
             await RefreshReadingsAsync();
         }
@@ -68,41 +76,89 @@ namespace SmogShield_Pakistan.Views
         {
             try
             {
-                var readings = await Services.OpenAqService.GetReadingsAsync();
-                var badge = Services.OpenAqService.SourceLabel;
-                bool live = Services.OpenAqService.SourceKind == Services.OpenAqService.DataSourceKind.Live;
+                var readings = await Services.HawanamaService.GetReadingsAsync();
+                var summaries = Services.CitySummaryBuilder.Build(readings);
+                bool live = Services.HawanamaService.SourceKind == Services.HawanamaService.DataSourceKind.Live;
 
-                Fill(LahCardBadge, LahCardValue, LahCardUnit, LahCardNote, "Lahore", badge, live, readings);
-                Fill(KhiCardBadge, KhiCardValue, KhiCardUnit, KhiCardNote, "Karachi", badge, live, readings);
-                Fill(IsbCardBadge, IsbCardValue, IsbCardUnit, IsbCardNote, "Islamabad", badge, live, readings);
+                ApplyCityCard(LahCardBadge, LahCardValue, LahCardUnit, LahCardNote, LahCardMetric,
+                    "Lahore", summaries, live);
+                ApplyCityCard(KhiCardBadge, KhiCardValue, KhiCardUnit, KhiCardNote, KhiCardMetric,
+                    "Karachi", summaries, live);
+                ApplyCityCard(IsbCardBadge, IsbCardValue, IsbCardUnit, IsbCardNote, IsbCardMetric,
+                    "Islamabad", summaries, live);
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Services.AppLog.Warn("Landing: city readings could not be loaded", ex);
+                MarkCardsUnavailable("Could not load readings");
+            }
         }
 
-        private static void Fill(TextBlock badge, TextBlock value, TextBlock unit, TextBlock note,
-            string city, string sourceLabel, bool live, System.Collections.Generic.List<Models.Reading> readings)
+        /// <summary>
+        /// Fills one fixed city card from the shared city summary, so Landing and Dashboard
+        /// always show the same Lahore / Karachi / Islamabad value for the same snapshot.
+        /// </summary>
+        private static void ApplyCityCard(TextBlock badge, TextBlock value, TextBlock unit, TextBlock note,
+            TextBlock metric, string city, IReadOnlyList<Models.CityAirQualitySummary> summaries, bool live)
         {
-            var r = readings.FirstOrDefault(x => x.City == city);
-            if (r == null) return;
+            var summary = Services.CitySummaryBuilder.Find(summaries, city);
+            string state = Services.CitySummaryBuilder.StateLabel(summary, live);
 
-            badge.Text = live ? "LIVE" : sourceLabel;
-            badge.Foreground = live
-                ? new SolidColorBrush(Color.FromRgb(0x16, 0xA3, 0x4A))
-                : new SolidColorBrush(Color.FromRgb(0xB4, 0x53, 0x09));
+            badge.Text = state;
+            badge.Foreground = StateBrush(state);
 
-            if (Services.AppSettings.Unit == Services.DisplayUnit.Aqi)
+            bool aqiMode = Services.AppSettings.Unit == Services.DisplayUnit.Aqi;
+            metric.Text = aqiMode ? "US AQI · derived from PM2.5" : "PM2.5 · Fine particles";
+
+            if (summary is null)
             {
-                value.Text = Services.OpenAqService.Pm25ToAqi(r.Pm25).ToString("0");
-                unit.Text = " AQI";
-            }
-            else
-            {
-                value.Text = r.Pm25.ToString("0.0");
-                unit.Text = " µg/m³";
+                value.Text = "—";
+                unit.Text = "";
+                note.Text = "No fresh data";
+                return;
             }
 
-            note.Text = r.ObservedAt.ToLocalTime().ToString("dd MMM HH:mm");
+            value.Text = aqiMode ? summary.Aqi.ToString("0") : summary.Pm25.ToString("0.0");
+            unit.Text = aqiMode ? " US AQI" : " µg/m³";
+
+            string observed = summary.NewestObservedAt is null || summary.NewestObservedAt == default
+                ? "no observation"
+                : Services.HawanamaService.ToPkt(summary.NewestObservedAt.Value).ToString("dd MMM HH:mm") + " PKT";
+
+            note.Text = observed + (summary.HasFreshData ? "" : " · stale");
         }
+
+        private void MarkCardsUnavailable(string message)
+        {
+            foreach (var card in CardControls())
+            {
+                card.Badge.Text = "NO DATA";
+                card.Badge.Foreground = StateBrush("NO DATA");
+                card.Value.Text = "—";
+                card.Unit.Text = "";
+                card.Metric.Text = "Reading unavailable";
+                card.Note.Text = message;
+            }
+        }
+
+        private (TextBlock Badge, TextBlock Value, TextBlock Unit, TextBlock Note, TextBlock Metric)[] CardControls() =>
+            new[]
+            {
+                (LahCardBadge, LahCardValue, LahCardUnit, LahCardNote, LahCardMetric),
+                (KhiCardBadge, KhiCardValue, KhiCardUnit, KhiCardNote, KhiCardMetric),
+                (IsbCardBadge, IsbCardValue, IsbCardUnit, IsbCardNote, IsbCardMetric)
+            };
+
+        private static readonly Brush LiveBrush = new SolidColorBrush(Color.FromRgb(0x16, 0xA3, 0x4A));
+        private static readonly Brush AmberBrush = new SolidColorBrush(Color.FromRgb(0xB4, 0x53, 0x09));
+        private static readonly Brush GrayBrush = new SolidColorBrush(Color.FromRgb(0x6B, 0x72, 0x80));
+
+        private static Brush StateBrush(string state) => state switch
+        {
+            "LIVE" => LiveBrush,
+            "NO DATA" => GrayBrush,
+            _ => AmberBrush
+        };
 
         private void LandingView_Unloaded(object sender, RoutedEventArgs e)
         {
@@ -116,17 +172,20 @@ namespace SmogShield_Pakistan.Views
         {
             try
             {
-                _currentIndex = (_currentIndex + 1) % _cities.Length;
-                LoadSlide(_currentIndex, animate: true);
+                _rotations++;
+                int index = _rotations % _cities.Length;
+                LoadSlide(_slides.Advance(), index, animate: true);   // cursor wraps last -> first by itself
             }
-            catch { _timer.Stop(); }
+            catch (Exception ex)
+            {
+                Services.AppLog.Warn("Landing: slideshow tick failed, rotation stopped", ex);
+                _timer.Stop();
+            }
         }
 
-        private void LoadSlide(int index, bool animate)
+        private void LoadSlide((string Image, string Headline, string Subtext) slide, int index, bool animate)
         {
             if (index < 0 || index >= _cities.Length) return;
-
-            var (imgPath, headline, subtext) = _cities[index];
 
             BitmapImage bitmap;
             try
@@ -134,12 +193,13 @@ namespace SmogShield_Pakistan.Views
                 bitmap = new BitmapImage();
                 bitmap.BeginInit();
                 bitmap.CacheOption = BitmapCacheOption.OnLoad;
-                bitmap.UriSource = new Uri(imgPath, UriKind.Absolute);
+                bitmap.UriSource = new Uri(slide.Image, UriKind.Absolute);
                 bitmap.EndInit();
                 bitmap.Freeze();
             }
-            catch
+            catch (Exception ex)
             {
+                Services.AppLog.Warn($"Landing: slide image {slide.Image} could not be loaded", ex);
                 return;
             }
 
@@ -148,8 +208,8 @@ namespace SmogShield_Pakistan.Views
 
             incoming.Source = bitmap;
 
-            HeadlineText.Text = headline;
-            SubtextText.Text = subtext;
+            HeadlineText.Text = slide.Headline;
+            SubtextText.Text = slide.Subtext;
             UpdateDots(index);
 
             if (!animate)
@@ -203,8 +263,9 @@ namespace SmogShield_Pakistan.Views
 
                 sb.Begin(this, HandoffBehavior.SnapshotAndReplace);
             }
-            catch
+            catch (Exception ex)
             {
+                Services.AppLog.Warn("Landing: slide transition animation failed", ex);
                 incoming.Opacity = 1;
                 outgoing.Opacity = 0;
                 _useImgA = !_useImgA;
@@ -269,6 +330,14 @@ namespace SmogShield_Pakistan.Views
             string purpose = CmbPurpose?.SelectedItem is System.Windows.Controls.ComboBoxItem item
                 ? item.Content?.ToString() ?? "Visitor" : "Visitor";
 
+            if (!IsValidName(name))
+            {
+                MessageBox.Show("Please enter your name using letters only (no numbers or symbols).",
+                    "SmogShield", MessageBoxButton.OK, MessageBoxImage.Warning);
+                TxtName.Focus();
+                return;
+            }
+
             if (!IsValidEmail(email))
             {
                 MessageBox.Show("Please enter a valid email address (e.g. name@example.com).",
@@ -284,6 +353,18 @@ namespace SmogShield_Pakistan.Views
 
             if (Window.GetWindow(this) is MainWindow mw)
                 mw.ShowDashboard(name);
+        }
+
+        private static bool IsValidName(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name) || name.Length < 2 || name.Length > 60)
+                return false;
+
+            foreach (char c in name)
+                if (!char.IsLetter(c) && c != '_' && c != '-')
+                    return false;
+
+            return true;
         }
 
         private static bool IsValidEmail(string email)

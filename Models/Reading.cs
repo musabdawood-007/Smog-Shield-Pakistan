@@ -13,7 +13,30 @@ namespace SmogShield_Pakistan.Models
         public double Aqi { get; set; }
         public DateTime ObservedAt { get; set; }
         public string Source { get; set; } = "Sample";
-        public bool IsLive => Source == "OpenAQ";
+
+        public bool IsStale { get; set; }
+
+        public bool IsFresh => !IsStale;
+
+        private DateTime ObservedAtUtc =>
+            ObservedAt.Kind == DateTimeKind.Utc ? ObservedAt : ObservedAt.ToUniversalTime();
+
+        public DateTime ObservedAtPkt =>
+            DateTime.SpecifyKind(ObservedAtUtc.AddHours(5), DateTimeKind.Unspecified);
+
+        public string ObservedAtPktText => ObservedAtPkt.ToString("dd MMM HH:mm") + " PKT";
+
+        public string ObservedAgeText
+        {
+            get
+            {
+                var age = DateTime.UtcNow - ObservedAtUtc;
+                if (age < TimeSpan.Zero) age = TimeSpan.Zero;
+                if (age.TotalMinutes < 60) return $"{(int)age.TotalMinutes} min ago";
+                if (age.TotalHours < 48) return $"{(int)age.TotalHours} h ago";
+                return $"{(int)age.TotalDays} d ago";
+            }
+        }
 
         public string AqiCategory => Aqi switch
         {
@@ -22,16 +45,6 @@ namespace SmogShield_Pakistan.Models
             <= 150 => "Unhealthy (sensitive)",
             <= 200 => "Unhealthy",
             <= 300 => "Very unhealthy",
-            _ => "Hazardous"
-        };
-
-        public string Pm25Category => Pm25 switch
-        {
-            <= 12.0 => "Good",
-            <= 35.4 => "Moderate",
-            <= 55.4 => "Unhealthy (sensitive)",
-            <= 150.4 => "Unhealthy",
-            <= 250.4 => "Very unhealthy",
             _ => "Hazardous"
         };
     }

@@ -45,9 +45,6 @@ namespace SmogShield_Pakistan.Services
         public static string RoleText =>
             string.IsNullOrWhiteSpace(VisitorPurpose) ? "Guest · Visitor" : VisitorPurpose + " · Visitor";
 
-        public static double Num(double pm25, double aqi) =>
-            Unit == DisplayUnit.UgM3 ? pm25 : aqi;
-
         public static string Str(double pm25, double aqi) =>
             Unit == DisplayUnit.UgM3 ? pm25.ToString("0.0") : aqi.ToString("0");
 
@@ -65,7 +62,10 @@ namespace SmogShield_Pakistan.Services
                     }
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                AppLog.Warn("Settings: saved preferences could not be read", ex);
+            }
         }
 
         public static void SetUnit(DisplayUnit unit)
@@ -103,7 +103,10 @@ namespace SmogShield_Pakistan.Services
                     Threshold = Threshold
                 }));
             }
-            catch { }
+            catch (Exception ex)
+            {
+                AppLog.Warn("Settings: preferences could not be saved", ex);
+            }
         }
     }
 }

@@ -3,7 +3,6 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-             xmlns:local="clr-namespace:SmogShield_Pakistan.Views"
              mc:Ignorable="d"
              d:DesignHeight="900" d:DesignWidth="1100"
              Loaded="LandingView_Loaded"
@@ -61,14 +60,14 @@
             <Setter Property="Height" Value="42"/>
             <Setter Property="Padding" Value="14,0"/>
             <Setter Property="FontSize" Value="13"/>
-            <Setter Property="Foreground" Value="{StaticResource DarkText}"/>
+            <Setter Property="Foreground" Value="{DynamicResource MainText}"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>
-            <Setter Property="CaretBrush" Value="{StaticResource PrimaryGreen}"/>
+            <Setter Property="CaretBrush" Value="{DynamicResource PrimaryGreen}"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="TextBox">
-                        <Border x:Name="Bd" Background="White"
-                                BorderBrush="{StaticResource BorderGray}"
+                        <Border x:Name="Bd" Background="{DynamicResource CardWhite}"
+                                BorderBrush="{DynamicResource BorderGray}"
                                 BorderThickness="1.5" CornerRadius="8">
                             <ScrollViewer x:Name="PART_ContentHost"
                                           Margin="{TemplateBinding Padding}"
@@ -76,7 +75,7 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource PrimaryGreen}"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource PrimaryGreen}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -91,13 +90,13 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" Background="{StaticResource PrimaryGreen}"
+                        <Border x:Name="Bd" Background="{DynamicResource PrimaryGreen}"
                                 CornerRadius="10" Padding="20,0">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource PrimaryGreenDark}"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource PrimaryGreenDark}"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
                                 <Setter TargetName="Bd" Property="Background" Value="#166534"/>
@@ -112,14 +111,14 @@
             <Setter Property="Height" Value="42"/>
             <Setter Property="FontSize" Value="13"/>
             <Setter Property="Padding" Value="14,0"/>
-            <Setter Property="Foreground" Value="{StaticResource DarkText}"/>
+            <Setter Property="Foreground" Value="{DynamicResource MainText}"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ComboBox">
                         <Grid>
-                            <Border x:Name="Bd" Background="White"
-                                    BorderBrush="{StaticResource BorderGray}"
+                            <Border x:Name="Bd" Background="{DynamicResource CardWhite}"
+                                    BorderBrush="{DynamicResource BorderGray}"
                                     BorderThickness="1.5" CornerRadius="8"/>
                             <ToggleButton x:Name="Toggle" Focusable="False" ClickMode="Press"
                                           IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
@@ -128,7 +127,7 @@
                                     <ControlTemplate TargetType="ToggleButton">
                                         <Border Background="Transparent" CornerRadius="8">
                                             <Path Data="{StaticResource Icon.ChevronDown}"
-                                                  Fill="#6B7280" Stretch="Uniform"
+                                                  Fill="{DynamicResource GrayText}" Stretch="Uniform"
                                                   Width="12" Height="12"
                                                   HorizontalAlignment="Right" Margin="0,0,14,0"/>
                                         </Border>
@@ -142,8 +141,8 @@
                             <Popup x:Name="PART_Popup" AllowsTransparency="True"
                                    IsOpen="{TemplateBinding IsDropDownOpen}"
                                    Placement="Bottom" VerticalOffset="{TemplateBinding Height}">
-                                <Border Background="White"
-                                        BorderBrush="{StaticResource BorderGray}"
+                                <Border Background="{DynamicResource CardWhite}"
+                                        BorderBrush="{DynamicResource BorderGray}"
                                         BorderThickness="1.5" CornerRadius="8"
                                         Margin="0,4,0,0" MinWidth="{TemplateBinding ActualWidth}"
                                         MaxHeight="200">
@@ -158,7 +157,7 @@
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource PrimaryGreen}"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource PrimaryGreen}"/>
                             </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Bd" Property="BorderBrush" Value="#9CA3AF"/>
@@ -171,7 +170,7 @@
 
         <Style x:Key="DropdownItem" TargetType="ComboBoxItem">
             <Setter Property="Padding" Value="14,9"/>
-            <Setter Property="Foreground" Value="{StaticResource DarkText}"/>
+            <Setter Property="Foreground" Value="{DynamicResource MainText}"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ComboBoxItem">
@@ -183,7 +182,7 @@
                                 <Setter TargetName="Bd" Property="Background" Value="#F0FDF4"/>
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource LightGreen}"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource LightGreen}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -192,8 +191,8 @@
         </Style>
 
         <Style x:Key="CityCard" TargetType="Border">
-            <Setter Property="Background" Value="{StaticResource CardWhite}"/>
-            <Setter Property="BorderBrush" Value="{StaticResource BorderGray}"/>
+            <Setter Property="Background" Value="{DynamicResource CardWhite}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderGray}"/>
             <Setter Property="BorderThickness" Value="1.5"/>
             <Setter Property="CornerRadius" Value="12"/>
             <Setter Property="Padding" Value="20"/>
@@ -201,15 +200,15 @@
         </Style>
     </UserControl.Resources>
 
-    <Grid Background="{StaticResource BgGray}">
+    <Grid Background="{DynamicResource BgGray}">
         <Grid.RowDefinitions>
             <RowDefinition Height="44"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <Border Grid.Row="0" Background="{StaticResource CardWhite}"
-                BorderBrush="{StaticResource BorderGray}" BorderThickness="0,0,0,1"
+        <Border Grid.Row="0" Background="{DynamicResource CardWhite}"
+                BorderBrush="{DynamicResource BorderGray}" BorderThickness="0,0,0,1"
                 MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
             <Grid Margin="12,0,0,0">
                 <Grid.ColumnDefinitions>
@@ -217,10 +216,10 @@
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Path Data="{StaticResource Icon.ShieldCheck}" Fill="#16743F"
+                    <Path Data="{StaticResource Icon.ShieldCheck}" Fill="{DynamicResource IconGreen}"
                           Stretch="Uniform" Width="14" Height="14" VerticalAlignment="Center"/>
                     <TextBlock Text="  SmogShield Pakistan" FontSize="12" FontWeight="SemiBold"
-                               Foreground="{StaticResource DarkText}" VerticalAlignment="Center"/>
+                               Foreground="{DynamicResource MainText}" VerticalAlignment="Center"/>
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal">
                     <Button Style="{StaticResource WinBtn}" Click="BtnMinimize_Click" ToolTip="Minimize">
@@ -236,8 +235,8 @@
             </Grid>
         </Border>
 
-        <Border Grid.Row="1" Background="{StaticResource CardWhite}"
-                BorderBrush="{StaticResource BorderGray}" BorderThickness="0,0,0,1"
+        <Border Grid.Row="1" Background="{DynamicResource CardWhite}"
+                BorderBrush="{DynamicResource BorderGray}" BorderThickness="0,0,0,1"
                 Padding="40,12">
             <Grid>
                 <Grid.ColumnDefinitions>
@@ -246,37 +245,37 @@
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Border Width="38" Height="38" CornerRadius="10" Background="{StaticResource LightGreen}">
-                        <Path Data="{StaticResource Icon.ShieldCheck}" Fill="#16743F"
+                    <Border Width="38" Height="38" CornerRadius="10" Background="{DynamicResource LightGreen}">
+                        <Path Data="{StaticResource Icon.ShieldCheck}" Fill="{DynamicResource IconGreen}"
                               Stretch="Uniform" Width="20" Height="20"
                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
                         <TextBlock Text="SmogShield" FontSize="16" FontWeight="Bold"
-                                   Foreground="{StaticResource DarkText}"/>
+                                   Foreground="{DynamicResource MainText}"/>
                         <TextBlock Text="P A K I S T A N" FontSize="8"
-                                   Foreground="{StaticResource LightGrayText}" Margin="0,-1,0,0"/>
+                                   Foreground="{DynamicResource LightGrayText}" Margin="0,-1,0,0"/>
                     </StackPanel>
                 </StackPanel>
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Border Background="{StaticResource LightGreen}" CornerRadius="8"
+                    <Border Background="{DynamicResource LightGreen}" CornerRadius="8"
                             Padding="12,5" Margin="0,0,12,0">
                         <StackPanel Orientation="Horizontal">
-                            <Path Data="{StaticResource Icon.Wind}" Fill="#16743F"
+                            <Path Data="{StaticResource Icon.Wind}" Fill="{DynamicResource IconGreen}"
                                   Stretch="Uniform" Width="12" Height="12" VerticalAlignment="Center"/>
                             <TextBlock Text="  Live Air Quality Monitoring" FontSize="11" FontWeight="SemiBold"
-                                       Foreground="{StaticResource PrimaryGreenDark}" VerticalAlignment="Center"/>
+                                       Foreground="{DynamicResource PrimaryGreenDark}" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Border>
-                    <Border Background="White" BorderBrush="{StaticResource BorderGray}"
+                    <Border Background="{DynamicResource CardWhite}" BorderBrush="{DynamicResource BorderGray}"
                             BorderThickness="1.5" Cursor="Hand" Padding="12,6" CornerRadius="8"
                             MouseLeftButtonDown="BtnAdminLogin_Click">
                         <StackPanel Orientation="Horizontal">
                             <Path Data="{StaticResource Icon.User}" Fill="#111827"
                                   Stretch="Uniform" Width="13" Height="13" VerticalAlignment="Center"/>
                             <TextBlock Text="  Admin Login" FontSize="12" FontWeight="SemiBold"
-                                       Foreground="{StaticResource DarkText}" VerticalAlignment="Center"/>
+                                       Foreground="{DynamicResource MainText}" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Border>
                 </StackPanel>
@@ -302,48 +301,48 @@
 
                 <StackPanel Grid.Row="0">
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                        <Border Background="{StaticResource LightGreen}" CornerRadius="6" Padding="6,4">
-                            <Path Data="{StaticResource Icon.Leaf}" Fill="#16743F"
+                        <Border Background="{DynamicResource LightGreen}" CornerRadius="6" Padding="6,4">
+                            <Path Data="{StaticResource Icon.Leaf}" Fill="{DynamicResource IconGreen}"
                                   Stretch="Uniform" Width="12" Height="12"/>
                         </Border>
                         <TextBlock Text="CLEARER DATA. BETTER AWARENESS."
                                    FontSize="11" FontWeight="Bold"
-                                   Foreground="{StaticResource PrimaryGreen}"
+                                   Foreground="{DynamicResource PrimaryGreen}"
                                    Margin="10,0,0,0" VerticalAlignment="Center"/>
                     </StackPanel>
                     <TextBlock Text="Understand the air."
                                FontSize="40" FontWeight="Bold"
-                               Foreground="{StaticResource DarkText}"
+                               Foreground="{DynamicResource MainText}"
                                Margin="0,0,0,8" TextWrapping="Wrap"/>
                     <TextBlock Text="Explore air quality across Pakistan. Turn complex pollution readings into a clearer picture of the air around us with real-time data."
-                               FontSize="13.5" Foreground="{StaticResource GrayText}"
+                               FontSize="13.5" Foreground="{DynamicResource GrayText}"
                                TextWrapping="Wrap" Margin="0,0,0,20" LineHeight="21"/>
                 </StackPanel>
 
                 <Border Grid.Row="1" CornerRadius="14"
-                        Background="{StaticResource CardWhite}"
-                        BorderBrush="{StaticResource BorderGray}" BorderThickness="1.5"
+                        Background="{DynamicResource CardWhite}"
+                        BorderBrush="{DynamicResource BorderGray}" BorderThickness="1.5"
                         ClipToBounds="True" VerticalAlignment="Stretch">
                     <Grid>
                         <Image x:Name="ImgA" Stretch="UniformToFill" Opacity="1"/>
                         <Image x:Name="ImgB" Stretch="UniformToFill" Opacity="0"/>
 
-                        <Border Background="White" CornerRadius="8"
+                        <Border Background="{DynamicResource CardWhite}" CornerRadius="8"
                                 Padding="12,6" HorizontalAlignment="Left"
                                 VerticalAlignment="Top" Margin="16,16,0,0" Panel.ZIndex="10">
                             <StackPanel Orientation="Horizontal">
-                                <Path Data="{StaticResource Icon.Layers}" Fill="#16743F"
+                                <Path Data="{StaticResource Icon.Layers}" Fill="{DynamicResource IconGreen}"
                                       Stretch="Uniform" Width="11" Height="11" VerticalAlignment="Center"/>
-                                <TextBlock x:Name="BadgeText" Text="  Live City Feed"
+                                <TextBlock Text="  Live City Feed"
                                            FontSize="11" FontWeight="SemiBold"
-                                           Foreground="{StaticResource DarkText}" VerticalAlignment="Center"/>
+                                           Foreground="{DynamicResource MainText}" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Border>
 
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"
                                     VerticalAlignment="Top" Margin="0,16,0,0"
-                                    Panel.ZIndex="10" x:Name="DotPanel">
-                            <Border x:Name="Dot0" Width="8" Height="8" CornerRadius="4" Background="White" Margin="3,0"/>
+                                    Panel.ZIndex="10">
+                            <Border x:Name="Dot0" Width="8" Height="8" CornerRadius="4" Background="{DynamicResource CardWhite}" Margin="3,0"/>
                             <Border x:Name="Dot1" Width="8" Height="8" CornerRadius="4" Background="#66FFFFFF" Margin="3,0"/>
                             <Border x:Name="Dot2" Width="8" Height="8" CornerRadius="4" Background="#66FFFFFF" Margin="3,0"/>
                             <Border x:Name="Dot3" Width="8" Height="8" CornerRadius="4" Background="#66FFFFFF" Margin="3,0"/>
@@ -370,35 +369,35 @@
             </Grid>
 
             <Border Grid.Column="2" Grid.Row="0"
-                    Background="{StaticResource CardWhite}"
-                    BorderBrush="{StaticResource BorderGray}" BorderThickness="1.5"
+                    Background="{DynamicResource CardWhite}"
+                    BorderBrush="{DynamicResource BorderGray}" BorderThickness="1.5"
                     CornerRadius="14" Padding="24" VerticalAlignment="Stretch">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel>
-                        <Border Background="{StaticResource LightGreen}" CornerRadius="6"
+                        <Border Background="{DynamicResource LightGreen}" CornerRadius="6"
                                 Padding="10,4" HorizontalAlignment="Left" Margin="0,0,0,12">
                             <TextBlock Text="VISITOR ACCESS" FontSize="10" FontWeight="Bold"
-                                       Foreground="{StaticResource PrimaryGreenDark}"/>
+                                       Foreground="{DynamicResource PrimaryGreenDark}"/>
                         </Border>
 
                         <TextBlock Text="A little about you."
                                    FontSize="22" FontWeight="Bold"
-                                   Foreground="{StaticResource DarkText}" Margin="0,0,0,6"/>
+                                   Foreground="{DynamicResource MainText}" Margin="0,0,0,6"/>
 
                         <TextBlock Text="Tell us what brings you here to explore the live-data dashboard."
-                                   FontSize="12" Foreground="{StaticResource GrayText}"
+                                   FontSize="12" Foreground="{DynamicResource GrayText}"
                                    TextWrapping="Wrap" Margin="0,0,0,18"/>
 
                         <TextBlock Text="Name" FontSize="12" FontWeight="SemiBold"
-                                   Foreground="{StaticResource DarkText}" Margin="0,0,0,6"/>
+                                   Foreground="{DynamicResource MainText}" Margin="0,0,0,6"/>
                         <TextBox x:Name="TxtName" Style="{StaticResource InputField}" Margin="0,0,0,14"/>
 
                         <TextBlock Text="Email" FontSize="12" FontWeight="SemiBold"
-                                   Foreground="{StaticResource DarkText}" Margin="0,0,0,6"/>
+                                   Foreground="{DynamicResource MainText}" Margin="0,0,0,6"/>
                         <TextBox x:Name="TxtEmail" Style="{StaticResource InputField}" Margin="0,0,0,14"/>
 
                         <TextBlock Text="Purpose" FontSize="12" FontWeight="SemiBold"
-                                   Foreground="{StaticResource DarkText}" Margin="0,0,0,6"/>
+                                   Foreground="{DynamicResource MainText}" Margin="0,0,0,6"/>
                         <ComboBox x:Name="CmbPurpose" Style="{StaticResource Dropdown}"
                                   ItemContainerStyle="{StaticResource DropdownItem}"
                                   SelectedIndex="-1" Margin="0,0,0,20">
@@ -420,10 +419,10 @@
                         </Button>
 
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,12,0,0">
-                            <Path Data="{StaticResource Icon.Info}" Fill="#9CA3AF"
+                            <Path Data="{StaticResource Icon.Info}" Fill="{DynamicResource LightGrayText}"
                                   Stretch="Uniform" Width="12" Height="12" VerticalAlignment="Center"/>
                             <TextBlock Text="  No account required. Instant access."
-                                       FontSize="11" Foreground="{StaticResource LightGrayText}"
+                                       FontSize="11" Foreground="{DynamicResource LightGrayText}"
                                        VerticalAlignment="Center"/>
                         </StackPanel>
                     </StackPanel>
@@ -439,17 +438,17 @@
                     </Grid.ColumnDefinitions>
 
                     <TextBlock Text="A snapshot of our cities" FontSize="20" FontWeight="Bold"
-                               Foreground="{StaticResource DarkText}" VerticalAlignment="Center"/>
+                               Foreground="{DynamicResource MainText}" VerticalAlignment="Center"/>
 
-                    <Border Grid.Column="1" Background="{StaticResource CardWhite}" CornerRadius="8"
-                            BorderBrush="{StaticResource BorderGray}" BorderThickness="1"
+                    <Border Grid.Column="1" Background="{DynamicResource CardWhite}" CornerRadius="8"
+                            BorderBrush="{DynamicResource BorderGray}" BorderThickness="1"
                             Padding="12,6" VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal">
-                            <Path Data="{StaticResource Icon.Lock}" Fill="#6B7280"
+                            <Path Data="{StaticResource Icon.Lock}" Fill="{DynamicResource GrayText}"
                                   Stretch="Uniform" Width="12" Height="12" VerticalAlignment="Center"/>
                             <TextBlock Text="  Fill form to view real-time data"
                                        FontSize="11" FontWeight="SemiBold"
-                                       Foreground="{StaticResource GrayText}" VerticalAlignment="Center"/>
+                                       Foreground="{DynamicResource GrayText}" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Border>
                 </Grid>
@@ -470,27 +469,27 @@
                                         HorizontalAlignment="Left">
                                     <TextBlock Text="Lahore" FontSize="11" FontWeight="Bold" Foreground="#DC2626"/>
                                 </Border>
-                                <Border Background="{StaticResource BgGray}" CornerRadius="6"
+                                <Border Background="{DynamicResource BgGray}" CornerRadius="6"
                                         Padding="8,3" HorizontalAlignment="Right">
-                                    <TextBlock x:Name="LahCardBadge" Text="SAMPLE DATA" FontSize="8.5" FontWeight="Bold"
-                                               Foreground="{StaticResource LightGrayText}"/>
+                                    <TextBlock x:Name="LahCardBadge" Text="LOADING…" FontSize="8.5" FontWeight="Bold"
+                                               Foreground="{DynamicResource LightGrayText}"/>
                                 </Border>
                             </Grid>
                             <StackPanel Orientation="Horizontal" Margin="0,10,0,2">
-                                <TextBlock x:Name="LahCardValue" Text="125.4" FontSize="34" FontWeight="Bold"
-                                           Foreground="{StaticResource DarkText}"/>
-                                <TextBlock x:Name="LahCardUnit" Text=" µg/m³" FontSize="12" Foreground="{StaticResource GrayText}"
+                                <TextBlock x:Name="LahCardValue" Text="—" FontSize="34" FontWeight="Bold"
+                                           Foreground="{DynamicResource MainText}"/>
+                                <TextBlock x:Name="LahCardUnit" Text=" µg/m³" FontSize="12" Foreground="{DynamicResource GrayText}"
                                            VerticalAlignment="Bottom" Margin="4,0,0,6"/>
                             </StackPanel>
                             <Grid>
                                 <StackPanel Orientation="Horizontal">
-                                    <Path Data="{StaticResource Icon.Wind}" Fill="#9CA3AF"
+                                    <Path Data="{StaticResource Icon.Wind}" Fill="{DynamicResource LightGrayText}"
                                           Stretch="Uniform" Width="11" Height="11" VerticalAlignment="Center"/>
-                                    <TextBlock Text="  PM2.5 · Fine particles" FontSize="11"
-                                               Foreground="{StaticResource GrayText}" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="LahCardMetric" Text="PM2.5 · Fine particles" FontSize="11"
+                                               Foreground="{DynamicResource GrayText}" VerticalAlignment="Center"/>
                                 </StackPanel>
                                 <TextBlock x:Name="LahCardNote" Text="Loading…" FontSize="11"
-                                           Foreground="{StaticResource LightGrayText}" HorizontalAlignment="Right"
+                                           Foreground="{DynamicResource LightGrayText}" HorizontalAlignment="Right"
                                            VerticalAlignment="Center"/>
                             </Grid>
                         </StackPanel>
@@ -503,27 +502,27 @@
                                         HorizontalAlignment="Left">
                                     <TextBlock Text="Karachi" FontSize="11" FontWeight="Bold" Foreground="#D97706"/>
                                 </Border>
-                                <Border Background="{StaticResource BgGray}" CornerRadius="6"
+                                <Border Background="{DynamicResource BgGray}" CornerRadius="6"
                                         Padding="8,3" HorizontalAlignment="Right">
-                                    <TextBlock x:Name="KhiCardBadge" Text="SAMPLE DATA" FontSize="8.5" FontWeight="Bold"
-                                               Foreground="{StaticResource LightGrayText}"/>
+                                    <TextBlock x:Name="KhiCardBadge" Text="LOADING…" FontSize="8.5" FontWeight="Bold"
+                                               Foreground="{DynamicResource LightGrayText}"/>
                                 </Border>
                             </Grid>
                             <StackPanel Orientation="Horizontal" Margin="0,10,0,2">
-                                <TextBlock x:Name="KhiCardValue" Text="58.2" FontSize="34" FontWeight="Bold"
-                                           Foreground="{StaticResource DarkText}"/>
-                                <TextBlock x:Name="KhiCardUnit" Text=" µg/m³" FontSize="12" Foreground="{StaticResource GrayText}"
+                                <TextBlock x:Name="KhiCardValue" Text="—" FontSize="34" FontWeight="Bold"
+                                           Foreground="{DynamicResource MainText}"/>
+                                <TextBlock x:Name="KhiCardUnit" Text=" µg/m³" FontSize="12" Foreground="{DynamicResource GrayText}"
                                            VerticalAlignment="Bottom" Margin="4,0,0,6"/>
                             </StackPanel>
                             <Grid>
                                 <StackPanel Orientation="Horizontal">
-                                    <Path Data="{StaticResource Icon.Wind}" Fill="#9CA3AF"
+                                    <Path Data="{StaticResource Icon.Wind}" Fill="{DynamicResource LightGrayText}"
                                           Stretch="Uniform" Width="11" Height="11" VerticalAlignment="Center"/>
-                                    <TextBlock Text="  PM2.5 · Fine particles" FontSize="11"
-                                               Foreground="{StaticResource GrayText}" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="KhiCardMetric" Text="PM2.5 · Fine particles" FontSize="11"
+                                               Foreground="{DynamicResource GrayText}" VerticalAlignment="Center"/>
                                 </StackPanel>
                                 <TextBlock x:Name="KhiCardNote" Text="Loading…" FontSize="11"
-                                           Foreground="{StaticResource LightGrayText}" HorizontalAlignment="Right"
+                                           Foreground="{DynamicResource LightGrayText}" HorizontalAlignment="Right"
                                            VerticalAlignment="Center"/>
                             </Grid>
                         </StackPanel>
@@ -532,31 +531,31 @@
                     <Border Grid.Column="4" Style="{StaticResource CityCard}">
                         <StackPanel VerticalAlignment="Center">
                             <Grid>
-                                <Border Background="#F0FDF4" CornerRadius="6" Padding="8,4"
+                                <Border Background="{DynamicResource LightGreen}" CornerRadius="6" Padding="8,4"
                                         HorizontalAlignment="Left">
-                                    <TextBlock Text="Islamabad" FontSize="11" FontWeight="Bold" Foreground="#16A34A"/>
+                                    <TextBlock Text="Islamabad" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource PrimaryGreen}"/>
                                 </Border>
-                                <Border Background="{StaticResource BgGray}" CornerRadius="6"
+                                <Border Background="{DynamicResource BgGray}" CornerRadius="6"
                                         Padding="8,3" HorizontalAlignment="Right">
-                                    <TextBlock x:Name="IsbCardBadge" Text="SAMPLE DATA" FontSize="8.5" FontWeight="Bold"
-                                               Foreground="{StaticResource LightGrayText}"/>
+                                    <TextBlock x:Name="IsbCardBadge" Text="LOADING…" FontSize="8.5" FontWeight="Bold"
+                                               Foreground="{DynamicResource LightGrayText}"/>
                                 </Border>
                             </Grid>
                             <StackPanel Orientation="Horizontal" Margin="0,10,0,2">
-                                <TextBlock x:Name="IsbCardValue" Text="32.6" FontSize="34" FontWeight="Bold"
-                                           Foreground="{StaticResource DarkText}"/>
-                                <TextBlock x:Name="IsbCardUnit" Text=" µg/m³" FontSize="12" Foreground="{StaticResource GrayText}"
+                                <TextBlock x:Name="IsbCardValue" Text="—" FontSize="34" FontWeight="Bold"
+                                           Foreground="{DynamicResource MainText}"/>
+                                <TextBlock x:Name="IsbCardUnit" Text=" µg/m³" FontSize="12" Foreground="{DynamicResource GrayText}"
                                            VerticalAlignment="Bottom" Margin="4,0,0,6"/>
                             </StackPanel>
                             <Grid>
                                 <StackPanel Orientation="Horizontal">
-                                    <Path Data="{StaticResource Icon.Wind}" Fill="#9CA3AF"
+                                    <Path Data="{StaticResource Icon.Wind}" Fill="{DynamicResource LightGrayText}"
                                           Stretch="Uniform" Width="11" Height="11" VerticalAlignment="Center"/>
-                                    <TextBlock Text="  PM2.5 · Fine particles" FontSize="11"
-                                               Foreground="{StaticResource GrayText}" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="IsbCardMetric" Text="PM2.5 · Fine particles" FontSize="11"
+                                               Foreground="{DynamicResource GrayText}" VerticalAlignment="Center"/>
                                 </StackPanel>
                                 <TextBlock x:Name="IsbCardNote" Text="Loading…" FontSize="11"
-                                           Foreground="{StaticResource LightGrayText}" HorizontalAlignment="Right"
+                                           Foreground="{DynamicResource LightGrayText}" HorizontalAlignment="Right"
                                            VerticalAlignment="Center"/>
                             </Grid>
                         </StackPanel>

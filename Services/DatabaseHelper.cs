@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Microsoft.Data.SqlClient;
+using SmogShield_Pakistan.DSA.Hashing;
 using SmogShield_Pakistan.Models;
 
 namespace SmogShield_Pakistan.Services
@@ -23,7 +24,11 @@ namespace SmogShield_Pakistan.Services
                 cmd.CommandText = "IF DB_ID('SmogShield_Pakistan') IS NULL CREATE DATABASE SmogShield_Pakistan;";
                 cmd.ExecuteNonQuery();
             }
-            catch { return; }
+            catch (Exception ex)
+            {
+                AppLog.Warn("Database: could not create the SmogShield database", ex);
+                return;
+            }
 
             try
             {
@@ -62,7 +67,10 @@ namespace SmogShield_Pakistan.Services
 
                 EnsureVisitorProcedures(conn);
             }
-            catch { }
+            catch (Exception ex)
+            {
+                AppLog.Warn("Database: schema initialization failed", ex);
+            }
         }
 
         private static void EnsureVisitorProcedures(SqlConnection conn)
@@ -106,6 +114,15 @@ namespace SmogShield_Pakistan.Services
                 BEGIN
                     SET NOCOUNT ON;
                     DELETE FROM dbo.VisitorLogs WHERE Id = @Id;
+                END",
+                @"CREATE OR ALTER PROCEDURE dbo.sp_GetLatestReadings
+                    @Limit INT = 50
+                AS
+                BEGIN
+                    SET NOCOUNT ON;
+                    SELECT TOP (@Limit) Id, Code, City, Station, Pm25, Pm10, Aqi, Source, ObservedAt
+                    FROM dbo.AirReadings
+                    ORDER BY ObservedAt DESC;
                 END"
             };
 
@@ -117,7 +134,10 @@ namespace SmogShield_Pakistan.Services
                     cmd.CommandText = sql;
                     cmd.ExecuteNonQuery();
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    AppLog.Warn("Database: stored procedure could not be created", ex);
+                }
             }
         }
 
@@ -161,7 +181,10 @@ namespace SmogShield_Pakistan.Services
                     cmd.Parameters.AddWithValue("@d", details);
                     cmd.ExecuteNonQuery();
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    AppLog.Warn("Database: visitor could not be recorded", ex);
+                }
             }
         }
 
@@ -194,7 +217,10 @@ namespace SmogShield_Pakistan.Services
                     while (reader.Read())
                         result.Add(ReadVisitor(reader));
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    AppLog.Warn("Database: visitor list fallback query failed", ex);
+                }
             }
             return result;
         }
@@ -231,7 +257,11 @@ namespace SmogShield_Pakistan.Services
                     cmd.CommandText = "SELECT COUNT(*) FROM dbo.VisitorLogs";
                     return Convert.ToInt32(cmd.ExecuteScalar());
                 }
-                catch { return 0; }
+                catch (Exception ex)
+                {
+                    AppLog.Warn("Database: visitor count unavailable", ex);
+                    return 0;
+                }
             }
         }
 
@@ -258,7 +288,10 @@ namespace SmogShield_Pakistan.Services
                     cmd.Parameters.AddWithValue("@id", id);
                     cmd.ExecuteNonQuery();
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    AppLog.Warn("Database: visitor could not be deleted", ex);
+                }
             }
         }
 
@@ -295,7 +328,10 @@ namespace SmogShield_Pakistan.Services
                     cmd.ExecuteNonQuery();
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                AppLog.Warn($"Database: {readings.Count} readings could not be saved", ex);
+            }
         }
 
         public static List<Reading> GetLatestReadings(int limit = 50)
@@ -325,8 +361,65 @@ namespace SmogShield_Pakistan.Services
                     });
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                AppLog.Warn("Database: latest readings could not be read", ex);
+            }
             return result;
+        }
+
+        /// <summary>
+        /// Offline fallback: the newest saved reading of every station, marked as stale database data.
+        /// A hash table keeps only the first (= newest) row per station code.
+        /// </summary>
+        public static List<Reading> GetOfflineReadings(int limit = 300)
+        {
+            var latestPerStation = new List<Reading>();
+            var seen = new HashTable<string, bool>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var r in GetLatestReadings(limit))
+            {
+                if (string.IsNullOrWhiteSpace(r.Code) || seen.ContainsKey(r.Code)) continue;
+                seen.Put(r.Code, true);
+                r.Source = "DATABASE";
+                r.IsStale = true;
+                latestPerStation.Add(r);
+            }
+            return latestPerStation;
+        }
+
+        /// <summary>Deletes saved readings older than <paramref name="days"/> days so the table does not grow forever.</summary>
+        public static void ClearOldReadings(int days = 30)
+        {
+            try
+            {
+                using var conn = Open();
+                conn.Open();
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = "sp_ClearOldReadings";
+                cmd.CommandType = System.Data.CommandType.StoredProcedure;
+                cmd.Parameters.AddWithValue("@Days", days);
+                cmd.ExecuteNonQuery();
+            }
+            catch (Exception ex)
+            {
+                // sp_ClearOldReadings only exists when SQL\SmogShield_Setup.sql was run, so fall
+                // back to an inline delete instead of silently never purging old rows.
+                AppLog.Warn("Database: sp_ClearOldReadings failed, deleting with plain SQL", ex);
+                try
+                {
+                    using var conn = Open();
+                    conn.Open();
+                    using var cmd = conn.CreateCommand();
+                    cmd.CommandText = "DELETE FROM dbo.AirReadings WHERE ObservedAt < @cutoff";
+                    cmd.Parameters.AddWithValue("@cutoff", DateTime.UtcNow.AddDays(-days));
+                    cmd.ExecuteNonQuery();
+                }
+                catch (Exception fallbackEx)
+                {
+                    AppLog.Warn("Database: old readings could not be purged", fallbackEx);
+                }
+            }
         }
     }
 }

@@ -1,18 +1,25 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
-using SmogShield_Pakistan.Models;
 
 namespace SmogShield_Pakistan.DSA.Searching
 {
+    /// <summary>
+    /// Iterative Binary Search - O(log n) time, O(1) extra space.
+    /// The list MUST already be sorted with the same comparer that is passed in.
+    /// </summary>
     public static class BinarySearch
     {
-        public static int FindByCity(List<Reading> sortedByCity, string city)
+        /// <summary>Returns the index of <paramref name="key"/> or -1 when it is not present.</summary>
+        public static int IndexOf<T>(IReadOnlyList<T> sorted, T key, IComparer<T> comparer)
         {
-            int low = 0, high = sortedByCity.Count - 1;
+            int low = 0;
+            int high = sorted.Count - 1;
+
             while (low <= high)
             {
                 int mid = low + (high - low) / 2;
-                int cmp = string.Compare(sortedByCity[mid].City, city, StringComparison.OrdinalIgnoreCase);
+                int cmp = comparer.Compare(sorted[mid], key);
+
                 if (cmp == 0) return mid;
                 if (cmp < 0) low = mid + 1;
                 else high = mid - 1;
@@ -20,22 +27,11 @@ namespace SmogShield_Pakistan.DSA.Searching
             return -1;
         }
 
-        public static Reading? FindRecord(List<Reading> sortedByCity, string city)
-        {
-            int index = FindByCity(sortedByCity, city);
-            return index >= 0 ? sortedByCity[index] : null;
-        }
+        /// <summary>Case-insensitive search in a list sorted with StringComparer.OrdinalIgnoreCase.</summary>
+        public static int IndexOf(IReadOnlyList<string> sorted, string key) =>
+            IndexOf(sorted, key, StringComparer.OrdinalIgnoreCase);
 
-        public static int LowerBoundByPm25(List<Reading> sortedByPm25, double value)
-        {
-            int low = 0, high = sortedByPm25.Count;
-            while (low < high)
-            {
-                int mid = low + (high - low) / 2;
-                if (sortedByPm25[mid].Pm25 < value) low = mid + 1;
-                else high = mid;
-            }
-            return low;
-        }
+        public static bool Contains(IReadOnlyList<string> sorted, string key) =>
+            IndexOf(sorted, key) >= 0;
     }
 }

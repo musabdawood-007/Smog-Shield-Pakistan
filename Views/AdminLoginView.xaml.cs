@@ -28,7 +28,10 @@ namespace SmogShield_Pakistan.Views
                 HideError();
                 TxtUsername.Focus();
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Services.AppLog.Warn("Admin login: view could not be initialised", ex);
+            }
         }
 
         private void Overlay_Click(object sender, MouseButtonEventArgs e)
@@ -66,7 +69,10 @@ namespace SmogShield_Pakistan.Views
                     EyeIcon.Data = (Geometry)FindResource("Icon.EyeOff");
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Services.AppLog.Warn("Admin login: password visibility toggle failed", ex);
+            }
         }
 
         private void BtnLogin_Click(object sender, MouseButtonEventArgs e)
@@ -87,7 +93,11 @@ namespace SmogShield_Pakistan.Views
                     ShowError();
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Services.AppLog.Warn("Admin login: sign-in attempt failed", ex);
+                ShowError();
+            }
         }
 
         private void ShowError()

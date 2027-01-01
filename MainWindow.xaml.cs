@@ -70,12 +70,14 @@ namespace SmogShield_Pakistan
             HideAllViews();
             LandingView.Visibility = Visibility.Visible;
             AdminLoginView.Visibility = Visibility.Visible;
+            LandingView.PauseSlideshow();
             _currentView = LandingView;
         }
 
         public void HideAdminLogin()
         {
             AdminLoginView.Visibility = Visibility.Collapsed;
+            LandingView.ResumeSlideshow();
         }
 
         public void ShowAdminControl()
